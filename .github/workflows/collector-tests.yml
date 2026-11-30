@@ -52,3 +52,5 @@ jobs:
         run: python tools/test_collection_flags.py
       - name: Seen service windows (tools/build_service_seen.py -> web/data/service_seen.json)
         run: python tools/test_service_seen.py
+      - name: Passio filler times (tools/passio_filler.py, DC-031; the app's rule in web core/eta.js markFiller)
+        run: python tools/test_passio_filler.py
