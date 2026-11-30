@@ -65,6 +65,8 @@ data-geocode.js) so the Swift port provably behaves the same.
 | core/rank.js | Rank.swift, BusNumbers.swift (walk card) | least walking > earliest arrival > shortest wait > criteria met; `criteriaText` labels; since 2026-11-06 the long way around (owner: "approve of taking the long way around routes ... given that it is the least amount of walking and long wait is ok"): LONG_WAY / savesWalking / pickOptions = `Rank.longWay*` / `savesWalking` / `pickOptions` (the least-walking option that saves at least 5 min and half of the walking stays up to 60 min door to door), walkPlace / WALK_CAPTION = `Rank.walkPlace` / `WalkPlace.caption` (walk card first, or second "Faster to walk" under that option; DirectionsView `dirWalkSecond`), criteriaLine = `Rank.criteriaLine` ("Least walking · walking is faster"); tests `LongWayTests` (CI) |
 | core/notify.js | Notify.swift | stopsAway, watchedRoutes, dueAlerts (paused while `tripOn`, one 'delayed' alert per outage), minutesText; since 2026-10-13 tripAlerts (board2 / board1 / boardMin, off2 / off1, delayed), tripAlertsOn, the outage rule (feed evidence only), DELAYED_TITLE / bodies, Settings' "During your trip" line (`tripStatusLine`, web settings.js tripHTML); `NotifyPrefs.trip` with a decoder that keeps old stored prefs |
 | core/tripyou.js (2026-10-13) | TripYou.swift (`TripYou`), TripFollowText.swift (`TripText.offText` / `offShort`) | where you are on a started trip: on the bus (its live position) unless your accurate GPS is > 300 m + accuracy from it (`far`), your GPS, the boarding stop as a guess while waiting; target, frame, VoiceOver text; the map's stop labels; tests port web/tests/core-tripyou.js |
+| core/eta.js (2026-11-20) | StationTimes.swift (`StationTimes`), TripFollow.swift (`matchTimes`), TripStopTimes.swift | Passio filler (a stop 0 to 3 s after the one before in one trip update) marked by the feed parser (`markFiller`, `StopTimeUpdate.filler`) and skipped wherever a time is shown (Arrivals, Planner, Notify, TripFollow), still counted by Operating and Idle; busTimes / stationTimes / scheduledAt / words / awayWords / Notes; tuning in one place (`estMaxMin` 10, `estRideScale` 1, `estEarlyS` 0); see "Station times" below |
+| core/busmenu.js, ui/views/bus.js (2026-11-20) | BusMenu.swift (`BusMenu`), App `Views/BusDetailView.swift`, `Model/AppModel+BusMenu.swift` | the bus menu: model, 45 s hold, away / gone / transitioning, line hours, words, the report link (`reportLink`, nil until `SiteLinks.busReport`); see "Bus menu" below |
 | core/tripprogress.js, ui/views/journey.js planJourney | TripFollow.swift (`TripFollow`, `TripJourney`) | follow a started trip: planned trip AND vehicle (Passio reuses trip ids), a bus you can still walk to, missed bus from your location, previous-lap loops, plan clock without live data. The web's `tripNow` memo is not needed: `AppModel.refreshTrip` computes ONE value per refresh and everything reads it |
 | ui/views/tripprogress.js (words) | TripFollowText.swift (`TripText`), LiveTripSnapshot.swift | now card, walk rows, "Passed", "Bus 101 heading here", lead row, footnote; the Live Activity content from the same followed bus |
 | ui/views/tripinfo.js, ui/components.js liveLabel, main.js pill, stop.js / alerts.js / route.js / pick.js / routes.js helpers | Wording.swift (`TripInfo`, `LiveText`, `StationSearch`, `RouteText`, `Custom.defaultName`) | leave guidance, option lines, step list, status pill, live labels, freshness, alert windows, station matching, bus sentences |
@@ -227,6 +229,67 @@ when that comes first (Kit `LiveTripSnapshot.staleDate`). What the arrival shows
 - **Stale** (no update for 120 s, both): "~6:37 PM", no minutes, "Data delayed, times may be off", dimmed.
 The headline drops its minutes ("Next 53RD at Reynolds Club"): the arrival sits next to it. `-screen livestates` / `livestatesend` (CI
 gallery "28-livestates", "29-livestates-end") draws the card in all four states plus the minute format at 272 / 119 / 61 / 59 / 0 s.
+
+### Station times and Passio's filler (owner request 2026-11-20)
+
+"The upcoming arrivals seem to be broken when looking at individual routes ... Shouldn't each station have a predicted
+arrival time when viewing it?" Web: `web/js/core/eta.js` (docs/ARCHITECTURE.md "Station times"; the contract's numbers
+and words). iPhone, Kit `StationTimes` (the same rules, numbers and words):
+- **Filler:** Passio gives most stops the previous listed stop's time + 2 s (55% of the rows since Oct 28, DC-031), so a
+  route page showed "10 min" at 14 stops in a row. In ONE trip update, in listed order, a stop 0 to 3 s (`fillerS`) after
+  the previous timed entry is filler; the head of a run stays live; an entry without a time is never filler and does not
+  break a run. `FeedParser.tripUpdates` marks every update (`StopTimeUpdate.filler`). Skipped wherever a time is shown:
+  `Arrivals.arrivalsFor` / `index` (`filler: true` keeps them), the planner (no live wait or ride), bus alerts (no minutes;
+  "2 stops away" still fires), the Current trip (`TripFollow.etasAlong`); still counted by `Operating` and `Idle` ("does
+  this trip go on").
+- **Matching:** a bus's live entries are matched to its stops as the largest set in both travel and time order
+  (`TripFollow.matchTimes`, ties: the cheaper set by the timetable's ride, then the earliest times), so a next-lap time at
+  the stop just ahead no longer hides the others. A live entry of the bus's current trip below its current stop sequence
+  (a stop it already passed; without one: stop sequence 1 while it is not heading there) is never an anchor, and that
+  stop's arrival row is dropped.
+- **Estimates:** `TripFollow.stopTimes`: between two live times scaled between them, after the last one the timetable's ride
+  added, before the first one scaled between where the bus is now and that time (counting back put the nearer stops at
+  "now"), with none from the bus's position; never before now or the stop before; one lap at most; past the bus's last
+  live time they stop once the route is not scheduled then. `busTimes` (one bus's next stops for one lap, with `away`),
+  `stationTimes` (live rows + an est. row for each bus without one), `scheduledAt` (the next timetable time within 4 h,
+  `StaticData.timetable`).
+- **Words** (`StationTimes.words` = web timeWords): live "3 min" / "Now" ("~3 min" on a stale feed); est "~5 min" + "est."
+  (VoiceOver "in about 5 min, estimated", never "Now"); more than `estMaxMin` (10, interim) minutes ahead no minutes:
+  "3 stops away" / "1 stop away" / "Heading here" + "Not live"; sched "1:15 PM" + "Scheduled" ("scheduled 1:15 PM, not
+  live"). Footer sentences `StationTimes.Notes`. Tuning (`estMaxMin`, `estRideScale`, `estEarlyS`) lives in one place
+  until RouteKnower E33 / E34 fits them.
+- **Tests:** `StationTimesWebTests` is web/tests/core-eta.js on eta-fixtures.js (the same inputs, the same rows);
+  `StationTimesTests` on the real Nov 20 12:37 PM feed (`Fixtures/eta_*.json`); `TripStopTimesTests` the web's
+  matchTimes / stopTimes cases; `FillerConsumerTests` (planner, bus alerts).
+- **Screens:** the bus menu (below) and the Current trip timeline. The route page, stop page and Current trip rows follow
+  the web's views (web-eta2, not on main yet).
+- Not yet seen on a real iPhone.
+
+### Bus menu (owner request 2026-11-20)
+
+"There should be an ability for the user to click a particular bus on the map which will show its next stop, line, and
+schedule. In this menu, at the bottom should be report and feedback: this button should eventually link to a google
+form ... for now gray this button out". Web: `web/js/ui/views/bus.js` + `core/busmenu.js` (docs/ARCHITECTURE.md "Bus menu
+(2026-11-20)", docs/BUS-REPORT.md). iPhone, Kit `BusMenu` (same words, rules and numbers) + `Views/BusDetailView.swift`:
+- **Opening:** a tap on a bus on the map opens its menu (`SheetPage.bus(rid, key)`; was: its route page), the bus ringed.
+  A bus menu opened from a bus menu replaces it (`showPage`); Back returns where the rider was. "Where the buses are" on a
+  route page keeps its own pick. A bus missing from the last poll (its badge held 45 s) still opens its route page.
+- **Content, in order:** the line's chip and "Bus 2" (`BusNumbers`; one bus on the line: its fleet label); "Heading to
+  <stop>" with its time (live, or "~5 min" + "est."; an estimate past 10 min gives no minutes), "location from 2 min ago"
+  for a report older than 60 s, "Transitioning to new line" (then no times); Next stops (`StationTimes.busTimes`, one lap,
+  each row opens its stop, "3 stops away" + "Not live" past 10 min); the footer ("Times are live predictions. ..." /
+  "Unmarked times are live predictions. ..." + "est. = ..." when an estimate shows / the stale note); Line schedule
+  (today's hours as on the route page + Scheduled now / Not scheduled now); See the whole route (the route page with this
+  bus picked); Report and feedback at the very bottom.
+- **A bus that goes:** missing for 45 s "This bus is no longer reporting"; more than a block off its route "This bus is
+  away from its route"; both keep See the whole route. Passio files it under another line: the menu follows it.
+- **Report and feedback:** grayed out (disabled, VoiceOver hint "Coming soon: ...") with "Coming soon: report a problem with
+  this bus or send feedback." under it while `SiteLinks.busReport` is nil. Once the owner sets the form and
+  `SiteLinks.busReportEntries`, it opens the Google Form in Safari with ONLY the line name, the bus number shown, its next
+  stop, the Chicago time to the minute and the app version (`BusMenu.reportLink`: https only, one line, at most 120
+  characters each); never a location, an identity or a device id. Owner steps: docs/BUS-REPORT.md (also the App Privacy
+  answers and the About / privacy wording).
+- CI shot `44-bus` (`-screen bus`). Not yet seen on a real iPhone.
 
 ## App screens (SwiftUI, iOS 17)
 
