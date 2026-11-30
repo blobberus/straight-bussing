@@ -1,5 +1,7 @@
 # Where the live arrival times fall short of the 10% rule (synopsis)
 
+> **Newest (2026-11-30): `docs/GOAL-AND-METHOD.md` section 3.0, Oct 12 to Nov 29 (49 days)**, for the current goal: Passio inside band B 17 / 11 / 12 / 23 / 14% (under 10, 10-15, 15-20, 20-30, 30-45 min), too late 27 / 17 / 11 / 8 / 3%, by period and week (RouteKnower E35, tables `experiments/routeknower/E35-standings-tables.md`); Passio with its filler times set apart (RouteKnower E34, DC-031); the best learned model on 28 unseen November days (E35). Since Nov 20 the app no longer shows Passio's filler times as live (they show as "est."), so "unchanged" below holds only for Passio's real forecasts. The 10% rule numbers below are of Oct 12 to 24 and were not rerun.
+>
 > **Newer, for the current goal (the 10 minute shrink): RouteKnower E31 (2026-11-11), Oct 12 to Nov 10.** Large misses per line, stop, hour and week, by direction, in `data/labeled/prediction_misses/` (README, tables in `experiments/routeknower/E31-prediction-misses-tables.md`, flags in `data/labeled/flags/prediction_flags.csv`). What changed since this synopsis: from Oct 27 about 6 PM the bus often comes EARLIER than Passio shows on Central, 53rd Street Express, East and the Downtown Campus Connector (5 min ahead, more than 2 min earlier for 36 to 60% of times, 1 to 6% before), and fewer arrivals have a time 5 min ahead (66%, was 79%).
 
 What riders see today as "arrives in N min" in Straight Bussing is Passio's live prediction from the public feed,
