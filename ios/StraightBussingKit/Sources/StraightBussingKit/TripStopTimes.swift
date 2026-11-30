@@ -18,7 +18,10 @@ extension TripFollow {
     /// ride time between stops, `ride(fromId, toId)` -> minutes or nil (SchedulePredictor.rideMinutes on
     /// segments.json; nil = no schedule data, never 0 min); without it the trip plan's average per stop. In order: a
     /// stop between two live times is scaled between them; after the last live time it adds the ride from there;
-    /// before the first, it counts back from it; with no live time at all, from where the bus is now; with no live
+    /// before the first, it is scaled between where the bus is now and that time by the scheduled ride (2026-11-20, web
+    /// 5bff1b02: with Passio's filler skipped the first live time is often many stops ahead, and counting back from it
+    /// put the nearer stops at "now"), else it counts back from it; with no live time at all, from where the bus is now
+    /// (its next stop only with some ride time to it); with no live
     /// bus, from the plan's boarding time; with the bus still BEFORE the first listed stop (web 8680edf: Central to Vue53
     /// had no Passio predictions at all), from its next stop along the route. Ride minutes are added segment by segment
     /// along the listed stops, so a loop listed past the bus's own stop counts the full lap. Never earlier than now or
@@ -58,6 +61,24 @@ extension TripFollow {
             return e
         }
         let v = leg.vehicle
+        // minutes from where the bus is now to stop k (nil when it is not placed before k)
+        func fromBus(_ k: Int) -> Double? {
+            guard let v else { return nil }
+            if v.idx >= 0, v.idx <= k, v.idx < S.count {
+                let span = mins(v.idx, k)
+                let lead: Double? = v.at ? 0 : v.idx > 0 ? mins(v.idx - 1, v.idx) : rideIds(v.prevId, S[0].id, 1)
+                guard let r = span, !(lead == nil && r == 0) else { return nil }   // its next stop needs the ride to it
+                return (lead.map { $0 * (1 - v.frac) } ?? 0) + r
+            }
+            if v.idx < 0 {
+                // still before the first listed stop (v.behind stops): from its next stop to the first one, then along the list
+                let toFirst = rideIds(v.nextId, S[0].id, v.behind > 0 ? v.behind : 1), along = mins(0, k)
+                guard let a = toFirst, let b = along else { return nil }
+                let lead: Double? = v.at ? 0 : rideIds(v.prevId, v.nextId, 1)
+                return (lead.map { $0 * (1 - v.frac) } ?? 0) + a + b
+            }
+            return nil
+        }
         var floor = now
         for k in S.indices {
             if S[k].state == .passed { continue }
@@ -75,20 +96,13 @@ extension TripFollow {
                     t = lj + r * 60
                     if m >= 0, let rm = mins(j, m), rm > 0, let lm = live[m], lm > lj { t = lj + (lm - lj) * (r / rm) }
                 }
-            } else if m >= 0 {
-                if let r = mins(k, m), let lm = live[m] { t = lm - r * 60 }
-            } else if let v, v.idx >= 0, v.idx <= k, v.idx < S.count {
-                if let r = mins(v.idx, k) {
-                    let lead: Double? = v.at ? 0 : v.idx > 0 ? mins(v.idx - 1, v.idx) : rideIds(v.prevId, S[0].id, 1)
-                    t = now + (lead.map { $0 * (1 - v.frac) * 60 } ?? 0) + r * 60
-                }
-            } else if let v, v.idx < 0 {
-                // still before the first listed stop (v.behind stops): from its next stop to the first one, then along the list
-                let toFirst = rideIds(v.nextId, S[0].id, v.behind > 0 ? v.behind : 1), along = mins(0, k)
-                if let a = toFirst, let b = along {
-                    let lead: Double? = v.at ? 0 : rideIds(v.prevId, v.nextId, 1)
-                    t = now + (lead.map { $0 * (1 - v.frac) * 60 } ?? 0) + (a + b) * 60
-                }
+            } else if m >= 0, let lm = live[m] {
+                if let r = mins(k, m) { t = lm - r * 60 }
+                // the bus is placed before this stop: scaled between where it is now and that live time by the scheduled ride
+                let b = lm > now ? fromBus(k) : nil, bm = b != nil ? fromBus(m) : nil
+                if let b, let bm, bm > 0 { t = now + (lm - now) * min(1, b / bm) }
+            } else if let fb = fromBus(k) {
+                t = now + fb * 60
             } else if v == nil, let be = leg.boardEta, !leg.boardLive, k >= leg.boardIdx {
                 if let r = mins(leg.boardIdx, k) { t = be + r * 60 }
             }

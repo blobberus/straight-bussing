@@ -116,6 +116,24 @@ final class TripStopTimesTests: XCTestCase {
         XCTAssertEqual(TripFollow.stopTimes(lap, now: NOW, ride: rideLoop).map { $0.map { ($0.t - NOW) / 60 } }, [1, 2, 3, 4, 5], "counts up round the lap")
     }
 
+    /// Web 5bff1b02 (2026-11-20): before the first live time, with the bus placed, a stop is scaled between where the bus is
+    /// now and that time by the scheduled ride (counting back from it put the nearer stops all at "now").
+    func testStopTimesBeforeTheFirstLiveTimeScaledFromTheBus() {
+        let ride: (String, String) -> Double? = { _, _ in 1 }   // 1 min a stop
+        let out = TripFollow.stopTimes(leg([nil, nil, nil, NOW + 600], board: 0, alight: 3, vehicle: veh(0, frac: 0.5, prevId: "z")), now: NOW, ride: ride)
+        // from the bus: 0.5, 1.5, 2.5, 3.5 scheduled minutes; Passio says 10 min to d: each stop gets its share
+        XCTAssertEqual(out.map { $0.map { Int(($0.t - NOW).rounded()) } }, [86, 257, 429, 600], "spread over the 10 min, not counted back from d")
+        XCTAssertTrue(out.prefix(3).allSatisfy { $0?.est == true && $0?.src == .schedule })
+        XCTAssertEqual(out[3]?.est, false)
+        let early = TripFollow.stopTimes(leg([nil, nil, NOW + 20], board: 0, alight: 2, vehicle: veh(0, at: true)), now: NOW, ride: ride)
+        XCTAssertEqual(early.map { $0.map { $0.t - NOW } }, [0, 10, 20], "a live time sooner than the schedule: scaled down, never before now")
+        let past = TripFollow.stopTimes(leg([nil, NOW - 10], board: 0, alight: 1, vehicle: veh(0, at: true)), now: NOW, ride: ride)
+        XCTAssertEqual(past.map { $0?.t }, [NOW, NOW], "a live time just past: counted back and held at now")
+        // its next stop gets no estimate when there is no ride time to it at all (web: lead == null and r == 0)
+        let none = TripFollow.stopTimes(leg([nil, nil], board: 0, alight: 1, vehicle: veh(0)), now: NOW, ride: { _, _ in nil })
+        XCTAssertEqual(none.map { $0?.t }, [nil, nil])
+    }
+
     /// "N min" / "Now" / "~N min" (web trip-view.js /^(Now|~?\d+ min)$/).
     func minutes(_ s: String) -> Int? {
         if s == "Now" { return 0 }
