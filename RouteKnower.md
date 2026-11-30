@@ -217,9 +217,9 @@ Weather effects need **wet days**, not just rows: a weather slice is only report
 | Tier | Definition (all must hold) | Calendar time | Expected | Unlocks |
 |---|---|---|---|---|
 | **T0 Pilot** | >= 200 real rows | 1 day | **done 2026-10-08** | code runs on real data (E00) |
-| **T1 Minimum** | every running segment n >= 50; weekday segment x daypart n >= 20 for 80% of buckets; 2 weekends incl. night routes | 2 weeks | ~Oct 22 | M2, M3 daypart, M5, M11, M13; first weekly report |
-| **T2 Ship** | 4 full weeks (20 weekdays, 8 weekend days); weekday-hour buckets n >= 20 for 80% of (segment, hour); holdout >= 10 days; **>= 10 wet service days** | 4-5 weeks | **~Nov 5 to Nov 12** | ship gate (§6.6), M6, M10, M14 re-estimated, intervals |
-| **T3 Good** | 8-10 weeks incl. Thanksgiving Break (Nov 23-27), reading period and finals (Dec 5-11), first snow days; hour-of-week n >= 20 for most buckets | to mid-Dec | ~Dec 15 | M9 trial, calendar regimes, first snow estimates |
+| **T1 Minimum** | every running segment n >= 50; weekday segment x daypart n >= 20 for 80% of buckets; 2 weekends incl. night routes | 2 weeks | **days reached ~Oct 22** (two weeks of arrivals incl. the weekends of Oct 10-11 and 17-18; bucket counts not rechecked) | M2, M3 daypart, M5, M11, M13; first weekly report |
+| **T2 Ship** | 4 full weeks (20 weekdays, 8 weekend days); weekday-hour buckets n >= 20 for 80% of (segment, hour); holdout >= 10 days; **>= 10 wet service days** | 4-5 weeks | ~Nov 5 to Nov 12; **days reached Nov 8** (20 weekdays + 8 weekend days of Passio predictions from Oct 12; about 14 days with measurable rain at Midway by Nov 29; the bucket rule not rechecked); gate not passed (E35) | ship gate (§6.6), M6, M10, M14 re-estimated, intervals |
+| **T3 Good** | 8-10 weeks incl. Thanksgiving Break (Nov 23-27), reading period and finals (Dec 5-11), first snow days; hour-of-week n >= 20 for most buckets | to mid-Dec | ~Dec 15; **in progress**: Thanksgiving Break seen (Nov 21 to 29); reading period, finals and first snow still to come | M9 trial, calendar regimes, first snow estimates |
 | **T4 Ideal** | a full academic year: 3 quarters + breaks + summer; >= 2 occurrences of every calendar regime; >= 10 snow days incl. accumulating snow | 12 months | ~Oct 2027 | seasonal / weather models per regime |
 
 Ongoing beyond T4: **never stop collecting.** Train on a rolling window (e.g. the last 8 weeks weighted up, plus
