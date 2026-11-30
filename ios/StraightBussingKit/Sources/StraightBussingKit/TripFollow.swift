@@ -225,8 +225,8 @@ public struct TripFollow: Hashable, Sendable {
     /// predictions over several trip updates: the trip it is on (often only 1 to 4 stops left) and its next trip
     /// (2026-10-20: bus 4326 had 1 stop ahead on trip 501595 and 6 on 501597), so a ride across the end of a trip (a
     /// loop's start) had no time for the stops after it. Merged: the given update plus every update that names the same
-    /// VEHICLE on this route (never another bus's times: several buses share one trip id), matched in time order by
-    /// etasAlong (merged: true).
+    /// VEHICLE on this route (never another bus's times: several buses share one trip id), matched by etasAlong
+    /// (`matchTimes`).
     static func vehicleTimes(_ trips: [TripUpdate], _ tu: TripUpdate?, _ vid: String?, _ rid: String) -> (tu: TripUpdate?, merged: Bool) {
         guard let vid else { return (tu, false) }
         let own = trips.filter { t in t != tu && t.vehicle.id == vid && !(t.trip.routeId != nil && t.trip.routeId != rid) }
@@ -344,26 +344,71 @@ public struct TripFollow: Hashable, Sendable {
         return Placed(v: v, tu: tu)
     }
 
-    /// Live ETAs of a trip update along stop ids, matched in order (nil where none). One trip: its stop sequence;
-    /// several trips merged (vehicleTimes): sequences restart per trip, so time order.
-    static func etasAlong(_ tu: TripUpdate?, _ ids: [String], _ from: Int, _ now: Double, merged: Bool = false) -> [Double?] {
-        var ups = (tu?.stopTimeUpdates ?? []).map { (id: $0.stopId ?? "null", t: $0.time, seq: $0.stopSequence) }
-            .filter { $0.t != 0 && $0.t > now - 30 }
-        if !merged && ups.allSatisfy({ $0.seq != nil }) {
-            ups = ups.stableSorted { a, b in a.seq! != b.seq! ? a.seq! < b.seq! : a.t < b.t }
-        } else {
-            ups = ups.stableSorted { $0.t < $1.t }
+    /// A live entry for `matchTimes`: a stop id and its time; `cur` = an entry of the bus's current trip (StationTimes).
+    public struct Entry: Hashable, Sendable {
+        public var id: String
+        public var t: Double
+        public var cur: Bool
+        public init(id: String, t: Double, cur: Bool = true) { self.id = id; self.t = t; self.cur = cur }
+    }
+
+    /// A bus's live times along stop ids in travel order (web core/tripprogress.js matchTimes, the same rule): the largest
+    /// set of its entries that keeps both the stops' order and time order (a longest common subsequence of the ids and
+    /// the entries sorted by time). So an entry out of travel order (a trip's first stop the bus already left, a stop of
+    /// its next lap: Passio lists both) never pushes the others out, as taking the first match in turn did (2026-11-20:
+    /// bus 4318's next-lap time at its very next stop dropped its six real times). Among equally large sets the one with
+    /// the least total `cost` wins (StationTimes: how far each time is from the timetable's ride), then the earliest
+    /// entries (an early time errs on the safe side).
+    /// - Parameters:
+    ///   - from: the first index of ids that can get a time
+    ///   - may: may entry u time ids[k] (default: any with the same id)
+    ///   - cost: of entry u timing ids[k] (default 0; negative or not finite counts 0)
+    /// - Returns: a time per ids entry, nil where none
+    public static func matchTimes(_ ids: [String], _ ups: [Entry], from: Int = 0, may: ((Int, Entry) -> Bool)? = nil,
+                                  cost: ((Int, Entry) -> Double)? = nil) -> [Double?] {
+        let n = ids.count, U = ups.stableSorted { $0.t < $1.t }, m = U.count, f = max(0, from)
+        var out = [Double?](repeating: nil, count: n)
+        if m == 0 || f >= n { return out }
+        func fits(_ k: Int, _ q: Int) -> Bool { ids[k] == U[q].id && (may?(k, U[q]) ?? true) }
+        func price(_ k: Int, _ q: Int) -> Double {
+            let c = cost?(k, U[q]) ?? 0
+            return c.isFinite && c > 0 ? c : 0
         }
-        var out = [Double?](repeating: nil, count: ids.count)
-        var j = 0
-        var k = max(0, from)
-        while k < ids.count {
-            var m = j
-            while m < ups.count && ups[m].id != ids[k] { m += 1 }
-            if m < ups.count { out[k] = ups[m].t; j = m + 1 }
-            k += 1
+        // N[k*W+q], C[k*W+q]: most matches in ids[k...] and U[q...], and the least cost of such a set
+        let W = m + 1
+        var N = [Int](repeating: 0, count: (n + 1) * W), C = [Double](repeating: 0, count: (n + 1) * W)
+        func better(_ n1: Int, _ c1: Double, _ n2: Int, _ c2: Double) -> Bool { n1 > n2 || (n1 == n2 && c1 < c2 - 1e-9) }
+        for k in stride(from: n - 1, through: f, by: -1) {
+            for q in stride(from: m - 1, through: 0, by: -1) {
+                let a = (k + 1) * W + q, b = k * W + q + 1
+                var bn = N[a], bc = C[a]
+                if better(N[b], C[b], bn, bc) { bn = N[b]; bc = C[b] }
+                if fits(k, q) {
+                    let tn = 1 + N[(k + 1) * W + q + 1], tc = price(k, q) + C[(k + 1) * W + q + 1]
+                    if !better(bn, bc, tn, tc) { bn = tn; bc = tc }
+                }
+                N[k * W + q] = bn
+                C[k * W + q] = bc
+            }
+        }
+        var k = f, q = 0
+        while k < n && q < m && N[k * W + q] > 0 {
+            let here = k * W + q, a = (k + 1) * W + q
+            if fits(k, q) {
+                let tn = 1 + N[(k + 1) * W + q + 1], tc = price(k, q) + C[(k + 1) * W + q + 1]
+                if !better(N[here], C[here], tn, tc) { out[k] = U[q].t; k += 1; q += 1; continue }
+            }
+            if !better(N[here], C[here], N[a], C[a]) { k += 1 }   // keep the earlier entry for a later stop
+            else { q += 1 }
         }
         return out
+    }
+
+    /// Live ETAs of a trip update along stop ids (`matchTimes`; Passio's filler entries are not times; nil where none).
+    static func etasAlong(_ tu: TripUpdate?, _ ids: [String], _ from: Int, _ now: Double) -> [Double?] {
+        let ups = (tu?.stopTimeUpdates ?? []).filter { !$0.filler }.map { Entry(id: $0.stopId ?? "null", t: $0.time) }
+            .filter { $0.t != 0 && $0.t > now - 30 }
+        return matchTimes(ids, ups, from: from)
     }
 
     static func userTo(_ S: StaticData, _ user: LatLon?, _ id: String) -> Double? {
@@ -505,11 +550,22 @@ public struct TripFollow: Hashable, Sendable {
                 V = v
             }
         }
-        // live ETAs from the followed bus (all of its trip updates on this route, vehicleTimes)
+        // live ETAs from the followed bus (all of its trip updates on this route, vehicleTimes). A bus `behind` stops before
+        // the list (on a loop: its previous lap) is matched over those stops too, so its times there are never taken for
+        // the list's own stops (matchTimes alone took a loop's previous-lap times at B1..B3 for the leg's B1..B3 while you
+        // wait at B0 for the bus to come round: testBoardingAtTheLoopStart)
+        let lead: [String] = {
+            guard let W, let v = V?.v, v.idx < 0, v.behind > 0, from < w.count, W.n > 0 else { return [] }
+            let k0 = w[from]
+            return (1...v.behind).reversed().compactMap { j in
+                let k = W.loop ? ((k0 - j) % W.n + W.n) % W.n : k0 - j
+                return k >= 0 && k < W.n ? W.order[k] : nil
+            }
+        }()
         let etas: [Double?] = V.flatMap { v in
             v.tu.map { (tu: TripUpdate) -> [Double?] in
                 let m = vehicleTimes(L.trips, tu, v.v.id, rid)
-                return etasAlong(m.tu, list, v.v.idx, now, merged: m.merged)
+                return Array(etasAlong(m.tu, lead + list, lead.isEmpty ? v.v.idx : 0, now).dropFirst(lead.count))
             }
         } ?? list.map { _ in nil }
         out.stops = list.enumerated().map { k, id in

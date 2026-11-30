@@ -18,6 +18,42 @@ final class TripStopTimesTests: XCTestCase {
         XCTAssertTrue(b.boardLive); XCTAssertTrue(b.alightLive); XCTAssertEqual(b.alightEta, NOW + 720, "the alighting time is live, not planned")
     }
 
+    /// Web 5bff1b02 (2026-11-20): Passio's filler is no live time on the trip timeline (that stop is left to stopTimes);
+    /// the head of the run keeps its time.
+    func testFillerIsNoLiveTimeOnTheTripTimeline() throws {
+        var s = TripFix.scene("walk")
+        let i = try XCTUnwrap(s.live.trips.firstIndex { $0.trip.tripId == "tR1" })
+        let ups = s.live.trips[i].stopTimeUpdates
+        let t4 = try XCTUnwrap(ups.first { $0.stopId == "A4" }?.arrival), k5 = try XCTUnwrap(ups.firstIndex { $0.stopId == "A5" })
+        s.live.trips[i].stopTimeUpdates[k5].arrival = t4 + 2
+        s.live.trips[i].stopTimeUpdates[k5].departure = t4 + 2
+        s.live.trips[i].stopTimeUpdates[k5].filler = true   // as the feed parser marks it (StationTimes.markFiller)
+        let b = TripFix.follow(s).busLegs[0]
+        XCTAssertNil(try XCTUnwrap(b.stops.first { $0.id == "A5" }).eta, "no live time at A5")
+        XCTAssertEqual(try XCTUnwrap(b.stops.first { $0.id == "A4" }).eta, t4, "the head keeps its live time")
+        XCTAssertTrue(b.boardLive); XCTAssertTrue(b.alightLive)
+    }
+
+    /// Web core-tripprogress.js matchTimes: the largest set in both stop and time order; ties keep the earliest times.
+    func testMatchTimesLargestSetInStopAndTimeOrder() {
+        func u(_ id: String, _ t: Double) -> TripFollow.Entry { TripFollow.Entry(id: id, t: t) }
+        func m(_ ids: [String], _ ups: [TripFollow.Entry], from: Int = 0, may: ((Int, TripFollow.Entry) -> Bool)? = nil,
+               cost: ((Int, TripFollow.Entry) -> Double)? = nil) -> [Double?] {
+            TripFollow.matchTimes(ids, ups, from: from, may: may, cost: cost)
+        }
+        XCTAssertEqual(m(["a", "b", "c"], [u("b", 20), u("a", 10), u("c", 30)]), [10, 20, 30], "sorted by time")
+        // 2026-11-20 1 PM, bus 4318: its next lap's time at its very next stop (a) came last in time
+        XCTAssertEqual(m(["a", "b", "c", "d"], [u("b", 9), u("c", 36), u("d", 46), u("a", 1835)]), [nil, 9, 36, 46], "three in order beat the one")
+        XCTAssertEqual(m(["a", "b", "c"], [u("c", 183), u("b", 457)]), [nil, nil, 183], "a tie: the earlier entry wins")
+        XCTAssertEqual(m(["a", "b", "c"], [u("c", 183), u("b", 457)], cost: { _, x in x.id == "c" ? 2 : 0.1 }), [nil, 457, nil], "a tie: the cheaper one wins")
+        XCTAssertEqual(m(["a", "b", "c"], [u("b", 9), u("c", 30), u("a", 99)], cost: { _, _ in 5 }), [nil, 9, 30], "cost never beats a larger set")
+        XCTAssertEqual(m(["a", "b", "a"], [u("a", 10), u("a", 50)]), [10, nil, 50], "a stop listed twice")
+        XCTAssertEqual(m(["a", "b"], [u("a", 10), u("b", 20)], from: 1), [nil, 20], "from")
+        XCTAssertEqual(m(["a", "b", "c"], [u("b", 9), u("c", 30)], may: { k, _ in k != 2 }), [nil, 9, nil], "may: an entry kept off a stop")
+        XCTAssertEqual(m([], [u("a", 1)]), [])
+        XCTAssertEqual(m(["a"], []), [nil])
+    }
+
     func leg(_ etas: [Double?], _ states: [TripFollow.StopState]? = nil, board: Int, alight: Int, vehicle: TripFollow.Vehicle? = nil,
              boardEta: Double? = nil, rideMin: Double? = nil) -> TripFollow.BusStep {
         var l = TripFollow.BusStep(rid: "R", boardId: "b", boardName: "b", alightId: "e", alightName: "e")
