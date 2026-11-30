@@ -8,8 +8,10 @@ import Foundation
 /// - Which bus: the page's bus key (`BusNumbers.key`: vehicle id, else label). A bus missing from the feed keeps its menu
 ///   `holdS` (45 s, as long as the map keeps its badge), then "This bus is no longer reporting" (`held`). A bus more than
 ///   a block off its route (`LiveState.awayBuses`) says so at once. Both keep See the whole route.
-/// - Times: `StationTimes.busTimes` (this bus's next stops for one lap, live or est.), shown with `timeText`. A
-///   transitioning bus (`Seen`) shows `Seen.transitionText` and no times, as on the route page.
+/// - Times: `StationTimes.busTimes` (this bus's next stops for one lap, live or est., Passio filler never live), in the
+///   station times' words (`timeText` = `StationTimes.words`): "3 min", "~5 min" + "est.", past `StationTimes.estMaxMin`
+///   "3 stops away" + "Not live". A transitioning bus (`Seen`) shows `Seen.transitionText` and no times, as on the route
+///   page.
 /// - Line schedule: today's hours in the route page's words (`lineHours`) + Scheduled now / Not scheduled now.
 /// - Report and feedback: grayed out until the owner sets a Google Form (App `SiteLinks.busReport`); then `reportLink`
 ///   prefills ONLY the line name, the bus number shown, its next stop, the Chicago time to the minute and the app version
@@ -39,7 +41,10 @@ public enum BusMenu {
         public static let next = "Next"
         public static let loop = "Loop: continues to"
         public static let live = "Times are live predictions. Bus positions are approximate."
-        public static let estFoot = "est. = estimated from where the bus is and the timetable's travel times."
+        /// With an estimate on screen (web liveMixed = ETA_NOTES.live).
+        public static let liveMixed = StationTimes.Notes.live
+        /// The route page's est. note (web estFoot = ETA_NOTES.est).
+        public static let estFoot = StationTimes.Notes.est
         public static let stale = "Times and bus positions may be off."
         public static let report = "Report and feedback"
         public static let reportSoon = "Coming soon: report a problem with this bus or send feedback."
@@ -128,24 +133,21 @@ public enum BusMenu {
         public var name: String
         public var t: Double?
         public var kind: StationTimes.Kind
-        public init(stopId: String, idx: Int? = nil, name: String, t: Double?, kind: StationTimes.Kind) {
-            self.stopId = stopId; self.idx = idx; self.name = name; self.t = t; self.kind = kind
+        /// Stops the bus passes before it (0 = where it heads now; `StationTimes.BusTime.away`).
+        public var away: Int?
+        public init(stopId: String, idx: Int? = nil, name: String, t: Double?, kind: StationTimes.Kind, away: Int? = nil) {
+            self.stopId = stopId; self.idx = idx; self.name = name; self.t = t; self.kind = kind; self.away = away
         }
     }
 
-    /// How a menu time reads (web timeText): live "3 min" ("Now" under a minute; "~3 min" while the feed is stale), est
-    /// "~5 min" with the "est." tag (never "Now": an estimate has no such precision). `text` "" when there is no time.
+    static let noTime = StationTimes.Shown(text: "", tag: "", say: "", now: false)
+
+    /// How a menu time reads, in the station times' words (web timeText = core/eta.js timeWords, the route and stop pages'
+    /// too): live "3 min" ("Now" under a minute; "~3 min" while the feed is stale), est "~5 min" + "est." (never "Now"), an
+    /// estimate past `StationTimes.estMaxMin` "3 stops away" + "Not live" (`far`). `text` "" when there is no time.
     public static func timeText(_ row: Row?, now: Double, staleFeed: Bool = false) -> StationTimes.Shown {
-        guard let row, let t = row.t, t.isFinite, t > 0 else { return StationTimes.Shown(text: "", tag: "", say: "", now: false) }
-        let m = TimeFmt.minsUntil(t, from: now)
-        func minutes(_ n: Int) -> String { "\(n) minute\(n == 1 ? "" : "s")" }
-        if row.kind == .est {
-            let n = max(1, m)
-            return StationTimes.Shown(text: "~\(n) min", tag: StationTimes.Words.est,
-                                      say: "in about \(minutes(n)), \(StationTimes.Words.estSay)", now: false)
-        }
-        if m < 1 { return StationTimes.Shown(text: "Now", tag: "", say: "now", now: true) }
-        return StationTimes.Shown(text: "\(staleFeed ? "~" : "")\(m) min", tag: "", say: "in \(staleFeed ? "about " : "")\(minutes(m))", now: false)
+        guard let row, let t = row.t, t.isFinite, t > 0 else { return noTime }
+        return StationTimes.words(t: t, kind: row.kind, now: now, stale: staleFeed, away: row.away) ?? noTime
     }
 
     public enum Status: String, Sendable { case ok, gone, away, transitioning }
@@ -198,21 +200,23 @@ public enum BusMenu {
         }
         let lap = times?(bus) ?? StationTimes.busTimes(S, L, bus: bus, now: now, ride: ride)
         m.rows = lap.map { x in Row(stopId: x.stopId, idx: x.idx, name: nameOf(x.stopId), t: x.t.isFinite && x.t > 0 ? x.t : nil,
-                                    kind: x.kind == .est ? .est : .live) }
+                                    kind: x.kind == .est ? .est : .live, away: x.away) }
         let first = m.rows.first.flatMap { nextId == nil || $0.stopId == nextId ? $0 : nil }
         if let nextId {
-            m.next = Row(stopId: nextId, name: nameOf(nextId), t: first?.t, kind: first?.kind ?? .live)
+            m.next = Row(stopId: nextId, name: nameOf(nextId), t: first?.t, kind: first?.kind ?? .live, away: 0)
         } else {
             m.next = first
         }
+        // an estimate past estMaxMin: no minutes in the status (its row says "Heading here", "Not live")
+        if let n = m.next, n.t != nil, timeText(n, now: now).far { m.next?.t = nil }
         let list = S.routeStops[rid] ?? []
         let loop = list.count > 2 && list.first == list.last
         m.loopTo = loop && !m.rows.isEmpty ? nameOf(m.rows[0].stopId) : ""
-        m.anyEst = m.rows.contains { $0.kind == .est && $0.t != nil }
+        m.anyEst = m.rows.contains { $0.kind == .est && timeText($0, now: now).tag == StationTimes.Words.est }
         return m
     }
 
-    /// The VoiceOver sentence of the menu's status ("Bus 2, heading to Levi Hall, in 3 minutes, live"; web statusSay).
+    /// The VoiceOver sentence of the menu's status ("Bus 2, heading to Levi Hall, in 3 min, live"; web statusSay).
     /// `liveSay`: the live label's words (`LiveText.liveLabel(level).spoken`).
     public static func statusSay(_ m: Model, now: Double, staleFeed: Bool = false, liveSay: String = "") -> String {
         switch m.status {

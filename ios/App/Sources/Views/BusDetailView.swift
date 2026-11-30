@@ -29,7 +29,8 @@ struct BusDetailView: View {
                     status(m)
                     if m.status == .ok {
                         stops(m)
-                        Text(LiveText.staleNote(model.staleLevel, BusMenu.Words.stale) ?? BusMenu.Words.live)
+                        // with an estimate on screen: "Unmarked times are live predictions." (web liveMixed)
+                        Text(LiveText.staleNote(model.staleLevel, BusMenu.Words.stale) ?? (m.anyEst ? BusMenu.Words.liveMixed : BusMenu.Words.live))
                             .font(.footnote).foregroundStyle(Palette.text2)
                         if m.anyEst { Text(BusMenu.Words.estFoot).font(.footnote).foregroundStyle(Palette.text2) }
                     }

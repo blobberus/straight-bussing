@@ -77,30 +77,66 @@ final class BusMenuTests: XCTestCase {
         XCTAssertNil(BusMenu.lineHours(svc, "nope", now: noon), "no schedule data")
     }
 
+    /// The station times' words (web 8e1fa773: timeText = core/eta.js timeWords): live, est., far estimates.
     func testTimeText() {
-        func row(_ dt: Double?, _ k: StationTimes.Kind) -> BusMenu.Row { BusMenu.Row(stopId: "S", name: "S", t: dt.map { NOW + $0 }, kind: k) }
+        func row(_ dt: Double?, _ k: StationTimes.Kind, away: Int? = nil) -> BusMenu.Row {
+            BusMenu.Row(stopId: "S", name: "S", t: dt.map { NOW + $0 }, kind: k, away: away)
+        }
         let a = BusMenu.timeText(row(200, .live), now: NOW)
-        XCTAssertEqual([a.text, a.tag, a.say], ["3 min", "", "in 3 minutes"]); XCTAssertFalse(a.now)
+        XCTAssertEqual([a.text, a.tag, a.say], ["3 min", "", "in 3 min"]); XCTAssertFalse(a.now); XCTAssertFalse(a.far)
         let n = BusMenu.timeText(row(30, .live), now: NOW)
         XCTAssertEqual([n.text, n.say], ["Now", "now"]); XCTAssertTrue(n.now)
         XCTAssertEqual(BusMenu.timeText(row(200, .live), now: NOW, staleFeed: true).text, "~3 min", "stale feed")
         let e = BusMenu.timeText(row(300, .est), now: NOW)
-        XCTAssertEqual([e.text, e.tag, e.say], ["~5 min", "est.", "in about 5 minutes, estimated"])
+        XCTAssertEqual([e.text, e.tag, e.say], ["~5 min", "est.", "in about 5 min, estimated"])
         XCTAssertEqual(BusMenu.timeText(row(10, .est), now: NOW).text, "~1 min", "an estimate is never 'Now'")
-        XCTAssertEqual(BusMenu.timeText(row(60, .live), now: NOW).say, "in 1 minute")
+        let far = BusMenu.timeText(row(Double((StationTimes.estMaxMin + 5) * 60), .est, away: 3), now: NOW)
+        XCTAssertEqual([far.text, far.tag], ["3 stops away", StationTimes.Words.notLive], "past estMaxMin: stops away, not live")
+        XCTAssertTrue(far.far)
+        XCTAssertEqual(BusMenu.timeText(row(60, .live), now: NOW).say, "in 1 min")
         XCTAssertEqual(BusMenu.timeText(row(nil, .live), now: NOW).text, "", "no time")
         XCTAssertEqual(BusMenu.timeText(nil, now: NOW).text, "")
+        XCTAssertEqual(BusMenu.Words.estFoot, StationTimes.Notes.est, "the route page's est. note")
+        XCTAssertEqual(BusMenu.Words.liveMixed, StationTimes.Notes.live)
+    }
+
+    /// The rows come from StationTimes.busTimes: this bus's own live times, an estimate where it has none (web 8e1fa773).
+    func testRowsFromBusTimes() {
+        let ride: StationTimes.Ride = { _, _, _ in 3 }   // 3 min between stops
+        func menu(_ L: LiveState, _ key: String, _ rid: String) -> BusMenu.Model {
+            BusMenu.model(S, L, key: key, held: BusMenu.held(nil, L, key: key, now: NOW), rid: rid, now: NOW, ride: ride)
+        }
+        let m = menu(live(), "v1", "R1")
+        XCTAssertEqual(m.rows.map { "\($0.stopId) \($0.kind.rawValue) \(Int(($0.t ?? 0) - NOW))" }, ["S2 live 300", "S3 live 600"], "R1 from its next stop: v1's own times")
+        XCTAssertEqual(m.rows.map(\.away), [0, 1], "stops before each")
+        // v3 on R1 has a live time at S1 only (its trip t3): the stops after it are estimates, never another bus's times
+        let v3 = VehiclePosition(vehicle: .init(id: "v3", label: "103"), latitude: 41.79, longitude: -87.6, trip: .init(tripId: "t3", routeId: "R1"),
+                                 timestamp: NOW - 5, stopId: "S1", currentStopSequence: 1)
+        var l3 = live([v3])
+        l3.trips.append(.make("t3", "R1", label: "103", vid: "v3", [("S1", NOW + 1500)]))
+        let m3 = menu(l3, "v3", "R1")
+        XCTAssertEqual(m3.rows.map(\.stopId), ["S1", "S2", "S3"])
+        XCTAssertEqual(m3.rows.first?.kind, .live)
+        XCTAssertTrue(m3.rows.dropFirst().allSatisfy { $0.kind == .est && ($0.t ?? 0) > NOW + 1500 }, "after its live time: estimates from it, not v1's times")
+        // a loop wraps once from the next stop, its repeated last stop dropped
+        XCTAssertEqual(menu(live(), "v2", "R2").rows.map(\.stopId), ["S2", "S4", "S3"])
+        // Passio filler (+2 s after the stop before) is never a live time (StationTimes.markFiller, the feed parser)
+        var fl = live()
+        fl.trips[0] = StationTimes.markFiller(TripUpdate.make("t1", "R1", label: "101", vid: "v1", [("S2", NOW + 300), ("S3", NOW + 302)]))
+        let mf = menu(fl, "v1", "R1")
+        XCTAssertEqual(mf.rows.map(\.kind), [.live, .est], "the filler stop gets an estimate instead")
+        XCTAssertTrue(mf.anyEst, "an estimate is on screen")
     }
 
     func testModelOfALiveBus() {
         let m = model(live())
         XCTAssertEqual(m.status, .ok); XCTAssertEqual(m.rid, "R1"); XCTAssertEqual(m.line, "Red Line")
         XCTAssertEqual(m.name, "Bus 101", "one bus on R1: its fleet label")
-        XCTAssertEqual(m.next, BusMenu.Row(stopId: "S2", name: "Library", t: NOW + 300, kind: .live))
+        XCTAssertEqual(m.next, BusMenu.Row(stopId: "S2", name: "Library", t: NOW + 300, kind: .live, away: 0))
         XCTAssertEqual(m.rows.map(\.name), ["Library", "Hospital"], "R1 is not a loop: from the next stop to the end")
         XCTAssertEqual(m.rows.map(\.kind), [.live, .live])
         XCTAssertFalse(m.anyEst); XCTAssertEqual(m.loopTo, ""); XCTAssertFalse(m.stale)
-        XCTAssertEqual(BusMenu.statusSay(m, now: NOW, liveSay: "live"), "Bus 101, heading to Library, in 5 minutes, live")
+        XCTAssertEqual(BusMenu.statusSay(m, now: NOW, liveSay: "live"), "Bus 101, heading to Library, in 5 min, live")
         // two buses on R1: numbered like the map badges
         let two = live([bus("v3", "R1", label: "103", trip: "t3")])
         XCTAssertEqual(model(two, numbers: BusNumbers.byRoute(two.buses)).name, "Bus 1")
@@ -117,6 +153,13 @@ final class BusMenuTests: XCTestCase {
         XCTAssertEqual(ml.loopTo, "Library"); XCTAssertTrue(ml.anyEst); XCTAssertEqual(ml.rows[1].kind, .est)
         // the real busTimes on the loop: one lap from Library, the repeated Hospital dropped
         XCTAssertEqual(model(live(), "v2", rid: "R2").rows.map(\.name), ["Library", "Quad", "Hospital"])
+        // an estimate past estMaxMin for the next stop: the status gives no minutes (its row says "Heading here", "Not live")
+        let mfar = model(live(), times: { _ in
+            [StationTimes.BusTime(stopId: "S2", idx: 1, t: self.NOW + Double((StationTimes.estMaxMin + 8) * 60), kind: .est, away: 0)]
+        })
+        XCTAssertNil(mfar.next?.t); XCTAssertTrue((mfar.rows.first?.t ?? 0) > 0); XCTAssertFalse(mfar.anyEst)
+        XCTAssertEqual(BusMenu.timeText(mfar.rows[0], now: NOW).text, "Heading here")
+        XCTAssertEqual(BusMenu.statusSay(mfar, now: NOW), "Bus 101, heading to Library")
     }
 
     func testTransitioningAwayAndGone() {
