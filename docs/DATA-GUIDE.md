@@ -132,8 +132,39 @@ October 28) and 440 trip numbers.
   bus reached. Many of the times it does send are now just the time of the stop before plus 2 seconds, not forecasts
   of their own. Details: DC-031 in `docs/DATA-COLLECTION-LOG.md` and `docs/PASSIO-FEED-ISSUES.md`.
 
-**But not every visit was logged.** Checked against the buses' raw GPS tracks on Monday, October 12 (a bus "drove
-past a stop" when its track came within 40 m of it, moving the route's direction):
+**Is every visit logged?** Every day since November 13, `tools/collection_flags.py` checks the rows against the
+buses' raw GPS tracks (kept from October 10 on). A bus "drove past a stop" when two of its GPS reports, at most a
+minute apart, draw a line that comes within 40 m of the stop moving the route's direction, inside the line's listed
+hours, while the bus carries its own line's label. The visit counts as logged when there is a row of that bus at
+that stop within 10 minutes. Through November 29 (51 days):
+
+| Line | Stop visits driven past, Oct 10 to Nov 29 | Logged | Thu Nov 19 (a normal weekday) | Sun Nov 29 (a weekend day) | Bus time under another line's label | Bus time in report gaps |
+|---|---:|---:|---:|---:|---:|---:|
+| North | 4,550 | 99.9% | 90: 100% | 94: 100% | 0.2% | 1.0% |
+| 53rd Street Express | 13,217 | 99.9% | 431: 100% | | 0.7% | 0.2% |
+| East | 9,058 | 99.9% | 226: 100% | 167: 100% | 0.4% | 1.7% |
+| Drexel | 4,935 | 99.8% | 126: 99.2% | | 1.0% | 0.6% |
+| Friend Center/Metra | 9,211 | 99.8% | 268: 100% | | 2.3% | 0.4% |
+| Midway Metra | 12,744 | 99.7% | 451: 99.8% | | 3.3% | 0.5% |
+| Central | 9,892 | 99.6% | 198: 100% | 187: 100% | 0.2% | 2.0% |
+| Red Line/Arts Block | 18,412 | 99.6% | 600: 100% | | 2.4% | 0.3% |
+| Regents Express | 1,121 | 99.6% | 41: 100% | | 2.4% | 1.2% |
+| Apostolic/Drexel | 16,693 | 99.5% | 583: 99.7% | | 3.6% | 2.1% |
+| South | 8,280 | 99.4% | 165: 98.2% | 206: 100% | 1.4% | 0.7% |
+| Downtown Campus Connector | 12,603 | 99.2% | 428: 99.5% | | 0.4% | 2.4% |
+| South Loop Shuttle | 223 | 99.1% | | | 0.0% | 1.2% |
+| Apostolic | 6,370 | 98.9% | 229: 100% | | 1.6% | 2.1% |
+| **All lines** | **127,309** | **99.6%** (523 missed) | **3,836: 99.8%** | **654: 100%** | **1.4%** | **1.5%** |
+
+(The day columns give the visits driven past that day and the share logged; a blank = the line does not run that
+day.) What this check cannot see: the **report gaps** (a bus that moves on with no report for more than 2 minutes, so
+its track cannot be drawn: 1.5% of the bus time, most on the Downtown Campus Connector, Apostolic, Apostolic/Drexel
+and Central) and the time a bus carries **another line's label** (1.4%; below). This count is stricter than the one
+behind the October 12 table below, so the two are not directly comparable: by this count October 12 itself, after
+the rebuilds of October 16 and 17 and November 18, reads 99.7%.
+
+**History: the first check, Monday, October 12** (a looser count: a bus "drove past a stop" when its track came
+within 40 m of it, moving the route's direction):
 
 | Line | Stops buses drove past | Logged by the old collector | Logged since Oct 13 |
 |---|---:|---:|---:|
@@ -168,8 +199,9 @@ What was wrong, and what changed on October 13:
   since October 17 from the GPS track alone (source `gps`): the Red Line went from 55-75% of the stops it drove
   past to 96-97%, all lines from 84-88% to 91-95%. Past days from October 10 are redone from the archived GPS.
 - **Still missing:** buses that Passio lists under the wrong route keep only the stops on the route Passio says
-  (measured all day since 2026-11-13: `data/labeled/collection/wrong_label_episodes.csv`, about 1.6% of the bus time;
-  the data repo's `findings/collection/` copy is refreshed every Monday). Their rows keep Passio's label, as Passio's
+  (measured all day since 2026-11-13: `data/labeled/collection/wrong_label_episodes.csv`; October 10 to November 29,
+  131 episodes, 1.4% of the bus time, most on Apostolic/Drexel, Midway Metra, Red Line/Arts Block, Regents Express and
+  Friend Center/Metra; the data repo's `findings/collection/` copy is refreshed every Monday). Their rows keep Passio's label, as Passio's
   own predictions do, and are not refiled (decided 2026-11-17, DC-029): leave an episode's rows out of the labeled
   line's training data and score them apart.
 - **Stops the buses pass 50 to 120 m from the stop's map point** (outside the 40 m radius: South's Logan Center,
@@ -177,7 +209,7 @@ What was wrong, and what changed on October 13:
   stop (source `approach`, DC-030; a week's replay: South at Logan Center 70 of about 86 laps instead of 2, Regents
   Express at Regents Park Apartments 20 of about 30 instead of 0). Days from October 10 on were backfilled from the
   kept GPS on November 18 (722 rows: South at Logan Center 380, Regents Park Apartments 114); October 8 and 9 stay
-  without them (`data/labeled/collection/stop_coverage.csv`, `closest_m`).
+  without them (`data/labeled/collection/stop_coverage.csv`, `closest_m`). Through November 29: 944 `approach` rows.
 
 ## `arrivals.csv`: the 25 columns
 
