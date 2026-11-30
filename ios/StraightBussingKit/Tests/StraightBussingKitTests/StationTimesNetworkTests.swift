@@ -45,17 +45,18 @@ final class StationTimesNetworkTests: XCTestCase {
         XCTAssertEqual(StationTimes.busTimes(S, live([other], []), bus: other, now: T), [])
     }
 
-    /// Times never run backwards: a stop before the first live time counts back from it, never before now.
-    func testBusTimesCountBackNeverBeforeNow() {
+    /// Before the first live time a stop gets its share of the time from the bus to it by the scheduled ride (web
+    /// 5bff1b02: counting back from it put the nearer stops at "now"): 0.5, 1.5 of 2.5 scheduled minutes to D's 90 s.
+    func testBusTimesBeforeTheFirstLiveTimeScaledFromTheBus() {
         let L = live([bus("v1", trip: "t1")], [.make("t1", "R", vid: "v1", [("D", T + 90)])])
-        XCTAssertEqual(rows(StationTimes.busTimes(S, L, bus: L.buses[0], now: T)), ["B1 0 est", "C2 30 est", "D3 90 live", "A0 150 est"])
+        XCTAssertEqual(rows(StationTimes.busTimes(S, L, bus: L.buses[0], now: T)), ["B1 18 est", "C2 54 est", "D3 90 live", "A0 150 est"])
     }
 
     /// Another bus's trip update is never used (Passio reuses trip ids): only updates naming this vehicle.
     func testBusTimesOnlyItsOwnUpdates() {
         let L = live([bus("v1", trip: "t1"), bus("v2", trip: "t1")], [.make("t1", "R", vid: "v2", [("C", T + 500)])])
         XCTAssertEqual(rows(StationTimes.busTimes(S, L, bus: L.buses[0], now: T)), ["B1 30 est", "C2 90 est", "D3 150 est", "A0 210 est"])
-        XCTAssertEqual(rows(StationTimes.busTimes(S, L, bus: L.buses[1], now: T)), ["B1 440 est", "C2 500 live", "D3 560 est", "A0 620 est"])
+        XCTAssertEqual(rows(StationTimes.busTimes(S, L, bus: L.buses[1], now: T)), ["B1 167 est", "C2 500 live", "D3 560 est", "A0 620 est"])
     }
 
     /// A station: each bus's live row, else its estimate; a live row out of its own travel order gives way.
@@ -108,7 +109,7 @@ final class StationTimesNetworkTests: XCTestCase {
     func testWords() {
         let en = Locale(identifier: "en_US")
         func w(_ dt: Double, _ k: StationTimes.Kind, stale: Bool = false) -> StationTimes.Shown {
-            StationTimes.words(t: T + dt, kind: k, now: T, stale: stale, locale: en)
+            StationTimes.words(t: T + dt, kind: k, now: T, stale: stale, locale: en)!
         }
         XCTAssertEqual(w(299, .est).text, "~4 min")
         XCTAssertEqual(w(299, .est).tag, "est.")
@@ -133,7 +134,8 @@ final class StationTimesNetworkTests: XCTestCase {
     }
 
     /// The real feed of Nov 20 12:37 PM: every station of 53rd Street Express gets a time from bus 134 (it heads to
-    /// 8629; Passio's only forecasts are 8596 in 12.5 min and 8595 in 26 min), in order, never before now.
+    /// 8629; Passio's only forecasts are 8596 in 12.5 min, at the trip's first stop the bus already left (stop sequence 1,
+    /// the bus is at 5: no anchor), and 8595 in 26 min), in order, never before now.
     func testRealFeedEveryStationATime() throws {
         let vp = try FeedParser.vehicles(TS.fixture("eta_vehiclePositions")), tu = try FeedParser.tripUpdates(TS.fixture("eta_tripUpdates"))
         var L = LiveState()
@@ -146,7 +148,7 @@ final class StationTimesNetworkTests: XCTestCase {
         XCTAssertEqual(lap.count, order.count, "one lap")
         XCTAssertEqual(lap.first?.stopId, "8629")
         XCTAssertEqual(Set(lap.map(\.stopId)), Set(order))
-        XCTAssertEqual(lap.filter { $0.kind == .live }.map { "\($0.stopId) \(Int(($0.t - now).rounded()))" }, ["8596 752", "8595 1586"])
+        XCTAssertEqual(lap.filter { $0.kind == .live }.map { "\($0.stopId) \(Int(($0.t - now).rounded()))" }, ["8595 1586"])
         XCTAssertTrue(zip(lap, lap.dropFirst()).allSatisfy { $0.t <= $1.t }, "in order")
         XCTAssertTrue(lap.allSatisfy { $0.t >= now }, "never before now")
         // Levi Hall: Apostolic bus 1651's real 13 min, plus an estimate from each other bus of a route serving it

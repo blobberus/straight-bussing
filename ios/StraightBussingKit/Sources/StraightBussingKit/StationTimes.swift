@@ -1,7 +1,8 @@
 import Foundation
 
 /// A time at every station (owner 2026-11-20: "Shouldn't each station have a predicted arrival time when viewing it?"):
-/// a port of web/js/core/eta.js.
+/// a port of web/js/core/eta.js (the same rules, numbers and words; StationTimesNetworkTests replays web/tests/core-eta.js
+/// on its fixture, eta-fixtures.js).
 ///
 /// Passio's tripUpdates give most stops a FILLER time: the previous listed stop's time + 2 s (sometimes 3), so a route
 /// page showed "10 min" at 14 stops of 53rd Street Express in a row (live feed Fri Nov 20 12:37 PM; 55% of the rows
@@ -11,6 +12,16 @@ import Foundation
 public enum StationTimes {
     /// A stop time 0 to `fillerS` seconds after the previous listed stop's time in one trip update is filler.
     public static let fillerS = 3.0
+
+    // Estimate tuning, in ONE place (web EST_MAX_MIN, EST_RIDE_SCALE, EST_EARLY_S; RouteKnower E33: dc-filler fits them on
+    // predictions.csv so that the late rate is no worse than Passio's filler at every lead; until then these values).
+    /// The farthest ahead an est. time is shown in minutes; past it the station says how many stops away the bus is, not
+    /// live (2026-11-20: estimates 15 to 30 min ahead came late about 15% of the time, filler 1 to 8%).
+    public static let estMaxMin = 10
+    /// The timetable's ride times between stops are multiplied by this.
+    public static let estRideScale = 1.0
+    /// An estimate is moved this many seconds earlier (never before now or the stop before).
+    public static let estEarlyS = 0.0
 
     /// Marks Passio's filler times (`StopTimeUpdate.filler`, web markFiller): walking the stop times in listed order, an
     /// entry whose time (arrival, else departure) is at least 0 and at most `fillerS` seconds after the previous listed
@@ -32,14 +43,25 @@ public enum StationTimes {
     /// `markFiller` on every trip update.
     public static func markFiller(_ trips: [TripUpdate]) -> [TripUpdate] { trips.map(markFiller) }
 
-    /// Plain words of the three kinds of time (web ETA_WORDS): a live time is shown as it is ("3 min"); an estimate
-    /// "~5 min" + "est." (VoiceOver "in about 5 min, estimated"); a timetable time "1:15 PM" + "Scheduled" (VoiceOver
-    /// "scheduled 1:15 PM, not live").
+    /// Plain words of the kinds of time (web ETA_WORDS): a live time is shown as it is ("3 min"); an estimate "~5 min" +
+    /// "est." (VoiceOver "in about 5 min, estimated"); past `estMaxMin` "3 stops away" + "Not live"; a timetable time
+    /// "1:15 PM" + "Scheduled" (VoiceOver "scheduled 1:15 PM, not live").
     public enum Words {
         public static let est = "est."
         public static let sched = "Scheduled"
         public static let estSay = "estimated"
         public static let schedSay = "scheduled, not live"
+        public static let notLive = "Not live"
+        public static let notLiveSay = "not live"
+    }
+
+    /// How far a bus is from a station, in stops (web awayWords): 0 = it is heading there ("Heading here"), "1 stop
+    /// away", "3 stops away".
+    public static func awayWords(_ away: Int) -> (text: String, say: String) {
+        let n = max(0, away)
+        if n == 0 { return ("Heading here", "a bus is heading here") }
+        let s = "\(n) stop\(n == 1 ? "" : "s") away"
+        return (s, s)
     }
 
     /// The route page's footer sentences, one per kind shown (web ETA_NOTES).
@@ -67,7 +89,11 @@ public enum StationTimes {
         public var idx: Int
         public var t: Double
         public var kind: Kind
-        public init(stopId: String, idx: Int, t: Double, kind: Kind) { self.stopId = stopId; self.idx = idx; self.t = t; self.kind = kind }
+        /// Stops the bus passes before it (0 = its next stop).
+        public var away: Int
+        public init(stopId: String, idx: Int, t: Double, kind: Kind, away: Int = 0) {
+            self.stopId = stopId; self.idx = idx; self.t = t; self.kind = kind; self.away = away
+        }
     }
 
     /// A time at a station (web stationTimes rows): a live arrival, or a bus's estimate there.
@@ -79,8 +105,10 @@ public enum StationTimes {
         public var bus: String?
         public var vehicleId: String?
         public var tripId: String?
-        public init(rid: String, t: Double, kind: Kind, bus: String? = nil, vehicleId: String? = nil, tripId: String? = nil) {
-            self.rid = rid; self.t = t; self.kind = kind; self.bus = bus; self.vehicleId = vehicleId; self.tripId = tripId
+        /// An estimate's stops before this station (nil on a live row).
+        public var away: Int?
+        public init(rid: String, t: Double, kind: Kind, bus: String? = nil, vehicleId: String? = nil, tripId: String? = nil, away: Int? = nil) {
+            self.rid = rid; self.t = t; self.kind = kind; self.bus = bus; self.vehicleId = vehicleId; self.tripId = tripId; self.away = away
         }
         init(_ a: Arrival) { self.init(rid: a.rid, t: a.t, kind: .live, bus: a.bus, vehicleId: a.vehicleId, tripId: a.tripId) }
         /// The same row as an `Arrival` (bus numbers, rows that take one).
@@ -113,48 +141,59 @@ public enum StationTimes {
         !Seen.transitionTimes && L.transitioning.contains(bus.vehicle.id ?? "")
     }
 
+    /// busTimes and the live entries it found behind the bus (stationTimes drops their arrival rows).
+    struct Info { var out: [BusTime]; var behind: [(stopId: String, t: Double)] }
+
     /// This bus's next stops in travel order from the stop it is heading to, one lap (a loop wraps; its repeated last
-    /// stop is dropped), each with a time (web busTimes): its own live Passio time where it has one (filler skipped;
-    /// matched in travel order, so a time earlier than a stop before it is not used), else an estimate
-    /// (`TripFollow.stopTimes`: scaled between where the bus is now and its live times, else the ride from the last
-    /// one). Never before now or the stop before. Estimates past its last live time stop once the route is not
-    /// scheduled at that time (the bus leaves service). [] for a bus off its route's stop list or shown without its
-    /// times (transitioning).
+    /// stop is dropped), each with a time (web busTimes): its own live Passio time where it has one, else an estimate
+    /// (`TripFollow.stopTimes`: scaled between where the bus is now and its live times, else the ride from the last one;
+    /// `estRideScale`, `estEarlyS`). A live time is never: filler; a stop of its current trip it already passed (a stop
+    /// sequence below the bus's current one: Passio keeps the trip's first stop with a time while the bus is mid-trip, and
+    /// that time was no anchor, 2026-11-20, E33); a stop of its next trip before its current trip's loop end; out of order
+    /// (the largest set in both travel and time order is kept, `TripFollow.matchTimes`). Never before now or the stop
+    /// before. Estimates past its last live time stop once the route is not scheduled at that time (the bus leaves
+    /// service). [] for a bus off its route's stop list or shown without its times (transitioning).
     public static func busTimes(_ S: StaticData, _ L: LiveState, bus: VehiclePosition, now: Double, ride: Ride? = nil) -> [BusTime] {
-        guard let rid = bus.trip.routeId, !timesOff(L, bus) else { return [] }
+        info(S, L, bus: bus, now: now, ride: ride ?? scheduleRide(S, when: now)).out
+    }
+
+    static func info(_ S: StaticData, _ L: LiveState, bus: VehiclePosition, now: Double, ride ride0: @escaping Ride) -> Info {
+        let none = Info(out: [], behind: [])
+        guard let rid = bus.trip.routeId, !timesOff(L, bus) else { return none }
         let (order, loop) = Notify.routeOrder(S.routeStops[rid])
         let n = order.count
-        guard n > 0 else { return [] }
-        let list = busUpdates(L.trips, bus, rid)
-        var ups: [(id: String, t: Double, seq: Int?)] = []
+        guard n > 0 else { return none }
+        func ride(_ a: String?, _ b: String?) -> Double? {
+            guard let a, let b, let x = ride0(rid, a, b), x.isFinite else { return nil }
+            return x * estRideScale
+        }
+        let list = busUpdates(L.trips, bus, rid), tid = bus.trip.tripId
+        func same(_ x: String?) -> Bool { x != nil && tid != nil && x == tid }
+        let hasCur = list.contains { same($0.trip.tripId) }
+        struct Up { var id: String; var t: Double; var seq: Int?; var own: Bool; var cur: Bool }
+        var all: [Up] = []
         for tu in list {
+            let own = same(tu.trip.tripId)
             for u in tu.stopTimeUpdates where !u.filler {
                 guard let id = u.stopId else { continue }
                 let t = u.time
-                if t != 0 && t > now - 30 { ups.append((id: id, t: t, seq: u.stopSequence)) }
+                if t != 0 && t > now - 30 { all.append(Up(id: id, t: t, seq: u.stopSequence, own: own, cur: !hasCur || own)) }
             }
-        }
-        // one trip: its stop sequence; several (current + next trip): sequences restart per trip, so time order
-        if list.count == 1 && ups.allSatisfy({ $0.seq != nil }) {
-            ups = ups.stableSorted { a, b in a.seq! != b.seq! ? a.seq! < b.seq! : a.t < b.t }
-        } else {
-            ups = ups.stableSorted { $0.t < $1.t }
         }
         var next: String? = bus.stopId.flatMap { order.contains($0) ? $0 : nil }
-        if next == nil { next = ups.stableSorted { $0.t < $1.t }.first { order.contains($0.id) }?.id }
-        guard let nx = next, let i0 = order.firstIndex(of: nx) else { return [] }
+        if next == nil { next = all.stableSorted { $0.t < $1.t }.first { order.contains($0.id) }?.id }
+        guard let nx = next, let i0 = order.firstIndex(of: nx) else { return none }
+        // behind the bus on its current trip: a stop sequence below its current one (without one: the trip's first stop
+        // while the bus is not heading there)
+        let s0 = bus.currentStopSequence.flatMap { $0 > 0 ? $0 : nil }
+        func behindBus(_ u: Up) -> Bool {
+            guard u.own, let seq = u.seq else { return false }
+            if let s0 { return seq < s0 }
+            return seq == 1 && u.id != nx
+        }
+        let behind = all.filter(behindBus), ups = all.filter { !behindBus($0) }
         let idxs = (0..<(loop ? n : n - i0)).map { loop ? (i0 + $0) % n : i0 + $0 }
         let ids = idxs.map { order[$0] }
-        // live times along the stops, in order, never earlier than a stop before
-        var live = [Double?](repeating: nil, count: ids.count)
-        var j = 0, last = -Double.infinity
-        for k in ids.indices {
-            var q = j
-            while q < ups.count {
-                if ups[q].id == ids[k] && ups[q].t >= last { live[k] = ups[q].t; last = ups[q].t; j = q + 1; break }
-                q += 1
-            }
-        }
         // where the bus is between the stop before and its next stop
         let pk = i0 > 0 ? i0 - 1 : loop ? n - 1 : -1
         let prevId: String? = pk >= 0 ? order[pk] : nil
@@ -168,6 +207,20 @@ public enum StationTimes {
                 if dp + dn > 0 { frac = min(0.9, max(0.1, dp / (dp + dn))) }
             }
         }
+        // the timetable's minutes from the bus to each stop: when two of its times disagree, the one closer to it is believed
+        var sched: [Double] = []
+        var c = at ? 0 : (ride(prevId, nx) ?? .nan) * (1 - frac)
+        for k in ids.indices {
+            if k > 0 { c += ride(ids[k - 1], ids[k]) ?? .nan }
+            sched.append(c)
+        }
+        // Passio's trips start at the loop's first stop, so the bus's current trip times the stops up to it and its next trip
+        // only the stops from there on (else the next lap's time at a stop just ahead would pass for this lap's); heading to
+        // that stop itself, either may be current
+        let split = loop ? (n - i0) % n : ids.count
+        let live = TripFollow.matchTimes(ids, ups.map { TripFollow.Entry(id: $0.id, t: $0.t, cur: $0.cur) },
+                                         may: { k, u in split == 0 || (u.cur ? k <= split : k >= split) },
+                                         cost: { k, u in sched[k].isFinite ? abs(log((u.t - now + 60) / (sched[k] * 60 + 60))) : 0 })
         var leg = TripFollow.BusStep(rid: rid, boardId: ids[0], boardName: "", alightId: ids[ids.count - 1], alightName: "",
                                      planTripId: nil, source: nil)
         leg.stops = ids.indices.map { TripFollow.StopRow(id: ids[$0], name: "", role: .ride, state: .upcoming, eta: live[$0]) }
@@ -176,35 +229,42 @@ public enum StationTimes {
         leg.vehicle = TripFollow.Vehicle(id: bus.vehicle.id, label: bus.vehicle.label ?? bus.vehicle.id ?? "", tripId: bus.trip.tripId,
                                          how: .next, idx: 0, behind: 0, beyond: 0, frac: frac, at: at, pos: 0, nextId: nx, nextName: "",
                                          prevId: prevId, prevName: nil, lat: nil, lon: nil, seen: bus.timestamp, stale: false)
-        let r = ride ?? scheduleRide(S, when: now)
-        let times = TripFollow.stopTimes(leg, now: now, ride: { a, b in r(rid, a, b) })
+        let times = TripFollow.stopTimes(leg, now: now, ride: { a, b in ride(a, b) })
         let lastLive = live.lastIndex { $0 != nil } ?? -1
         var out: [BusTime] = []
         for k in ids.indices {
             guard k < times.count, let x = times[k], x.t.isFinite else { continue }
             if x.est && k > lastLive && Schedule.isScheduledNow(S.service, rid, x.t) == false { break }   // the bus leaves service
-            out.append(BusTime(stopId: ids[k], idx: idxs[k], t: x.t, kind: x.est ? .est : .live))
+            let prev = out.last?.t ?? now
+            out.append(BusTime(stopId: ids[k], idx: idxs[k], t: x.est ? max(now, prev, x.t - estEarlyS) : x.t, kind: x.est ? .est : .live, away: k))
         }
-        return out
+        return Info(out: out, behind: behind.map { (stopId: $0.id, t: $0.t) })
     }
 
     /// `busTimes` of every bus in `L.buses`, in the same order: compute it once per poll / clock tick and hand it to
     /// `stationTimes(laps:)` for every stop of a page (the web memoizes busTimes per bus).
-    public static func laps(_ S: StaticData, _ L: LiveState, now: Double, ride: Ride? = nil) -> [[BusTime]] {
+    public struct Laps: Sendable {
+        var infos: [Info]
+        public var count: Int { infos.count }
+        /// The bus at `i` in `L.buses`.
+        public subscript(_ i: Int) -> [BusTime] { infos[i].out }
+    }
+
+    public static func laps(_ S: StaticData, _ L: LiveState, now: Double, ride: Ride? = nil) -> Laps {
         let r = ride ?? scheduleRide(S, when: now)
-        return L.buses.map { busTimes(S, L, bus: $0, now: now, ride: r) }
+        return Laps(infos: L.buses.map { info(S, L, bus: $0, now: now, ride: r) })
     }
 
     /// Times at a station, sorted by time (web stationTimes): the real live rows (`Arrivals.arrivalsFor`, filler
-    /// skipped) plus, for each operating bus of a route serving it, its estimate there (`busTimes`) when that bus has no
-    /// live row at the stop. A bus's live row that its own travel order contradicts (earlier than busTimes puts it:
-    /// Passio's time at a stop listed out of order) gives way to busTimes's time; a later live row of the same bus (its
-    /// next lap) stays. A transitioning bus shown without its times gives none.
+    /// skipped) plus, for each operating bus of a route serving it, its estimate there (`busTimes`, with `away`) when that
+    /// bus has no live row at the stop. A bus's live row at a stop it already passed (behind its current stop sequence)
+    /// is dropped; one its own travel order contradicts (earlier than busTimes puts it) gives way to busTimes's time; a
+    /// later live row of the same bus (its next lap) stays. A transitioning bus shown without its times gives none.
     /// - Parameters:
     ///   - routeId: only this route (`hidden` is ignored then); `hidden`: route ids to leave out
     ///   - laps: `laps(S, L, now:)` for the same state and time (computed here when nil)
     public static func stationTimes(_ S: StaticData, _ L: LiveState, stopId: String, routeId: String? = nil, hidden: Set<String> = [],
-                                    now: Double, ride: Ride? = nil, laps: [[BusTime]]? = nil) -> [StationTime] {
+                                    now: Double, ride: Ride? = nil, laps: Laps? = nil) -> [StationTime] {
         let live = Arrivals.arrivalsFor(trips: L.trips, stopId: stopId, routeId: routeId, hidden: Array(hidden), now: now)
         var keep = [Bool](repeating: true, count: live.count)
         var extra: [StationTime] = []
@@ -220,14 +280,15 @@ public enum StationTimes {
                 return a.vehicleId != nil ? a.vehicleId == vid : vid == nil && a.tripId != nil && a.tripId == tid
             }
             if timesOff(L, b) { for i in mine { keep[i] = false }; continue }
-            let lap = laps.flatMap { bi < $0.count ? $0[bi] : nil } ?? busTimes(S, L, bus: b, now: now, ride: r)
-            guard let bt = lap.first(where: { $0.stopId == stopId }) else { continue }
+            let inf = laps.flatMap { bi < $0.infos.count ? $0.infos[bi] : nil } ?? info(S, L, bus: b, now: now, ride: r)
+            for i in mine where inf.behind.contains(where: { $0.stopId == stopId && abs($0.t - live[i].t) <= 1 }) { keep[i] = false }   // a stop it passed
+            guard let bt = inf.out.first(where: { $0.stopId == stopId }) else { continue }
             var kept = false
             for i in mine {
                 if live[i].t < bt.t - 1 { keep[i] = false }   // out of its own travel order
                 else if abs(live[i].t - bt.t) <= 1 { kept = true }
             }
-            if !kept { extra.append(StationTime(rid: rid, t: bt.t, kind: bt.kind, bus: b.vehicle.label, vehicleId: vid, tripId: tid)) }
+            if !kept { extra.append(StationTime(rid: rid, t: bt.t, kind: bt.kind, bus: b.vehicle.label, vehicleId: vid, tripId: tid, away: bt.away)) }
         }
         let rows = live.indices.filter { keep[$0] }.map { StationTime(live[$0]) } + extra
         return rows.stableSorted { a, b in
@@ -259,30 +320,44 @@ public enum StationTimes {
 
     /// What a station time shows and says (web timeWords).
     public struct Shown: Hashable, Sendable {
-        /// "3 min", "Now", "~5 min", "1:15 PM".
+        /// "3 min", "Now", "~5 min", "3 stops away", "1:15 PM".
         public var text: String
-        /// "" (live), "est.", "Scheduled".
+        /// "" (live), "est.", "Not live", "Scheduled".
         public var tag: String
-        /// VoiceOver: "in 3 min", "now", "in about 5 min, estimated", "scheduled 1:15 PM, not live".
+        /// VoiceOver: "in 3 min", "now", "in about 5 min, estimated", "3 stops away, not live", "scheduled 1:15 PM, not live".
         public var say: String
         /// A live "Now" (the live color).
         public var now: Bool
+        /// An estimate past `estMaxMin`: stops away, no minutes.
+        public var far: Bool = false
     }
 
-    /// live: "3 min" / "Now" (stale feed: "~3 min"), no tag; est: "~5 min" (at least 1) + "est."; sched: "1:15 PM" +
-    /// "Scheduled".
-    public static func words(t: Double, kind: Kind, now: Double, stale: Bool = false, locale: Locale = .current) -> Shown {
+    /// live: "3 min" / "Now" (stale feed: "~3 min"), no tag; est: "~5 min" (at least 1) + "est.", more than `estMaxMin`
+    /// minutes ahead no minutes at all: "3 stops away" + "Not live" (nil without `away`); sched: "1:15 PM" + "Scheduled".
+    public static func words(t: Double, kind: Kind, now: Double, stale: Bool = false, away: Int? = nil, locale: Locale = .current) -> Shown? {
+        guard t.isFinite else { return nil }
         switch kind {
         case .sched:
             let c = TimeFmt.clock(t, locale: locale)
             return Shown(text: c, tag: Words.sched, say: "\(Words.sched.lowercased()) \(c), not live", now: false)
         case .est:
-            let e = max(1, TimeFmt.minsUntil(t, from: now))
+            let m = TimeFmt.minsUntil(t, from: now)
+            if m > estMaxMin {
+                guard let away else { return nil }
+                let w = awayWords(away)
+                return Shown(text: w.text, tag: Words.notLive, say: "\(w.say), \(Words.notLiveSay)", now: false, far: true)
+            }
+            let e = max(1, m)
             return Shown(text: "~\(e) min", tag: Words.est, say: "in about \(e) min, \(Words.estSay)", now: false)
         case .live:
             let m = TimeFmt.minsUntil(t, from: now)
             if m < 1 { return Shown(text: "Now", tag: "", say: "now", now: true) }
             return Shown(text: "\(stale ? "~" : "")\(m) min", tag: "", say: "in \(stale ? "about " : "")\(m) min", now: false)
         }
+    }
+
+    /// `words` for a station row (its kind and, for an estimate, its stops away).
+    public static func words(_ row: StationTime, now: Double, stale: Bool = false, locale: Locale = .current) -> Shown? {
+        words(t: row.t, kind: row.kind, now: now, stale: stale, away: row.away, locale: locale)
     }
 }
