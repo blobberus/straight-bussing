@@ -44,14 +44,38 @@ only: nothing about riders.
 
 ## How much, and is every station and line collected?
 
-**Rows per service day** (a service day runs 4 AM to 4 AM):
+**Rows per week** (Monday to Sunday; a service day runs 4 AM to 4 AM, so a bus at 1 AM counts for the day before).
+In all, **156,951 rows on 53 service days**, Thursday October 8 to Sunday November 29:
 
-| Thu Oct 8 | Fri Oct 9 | Sat Oct 10 | Sun Oct 11 | Mon Oct 12 | Tue Oct 13 (to 4:20 PM) |
-|---:|---:|---:|---:|---:|---:|
-| 3,558 | 3,256 | 815 | 611 | 3,469 | 2,167 |
+| Week of | Days | Rows | A weekday (median) | Saturday | Sunday | Note |
+|---|---:|---:|---:|---:|---:|---|
+| Oct 5 | 4 | 8,654 | 3,407 | 1,040 | 800 | from Thu Oct 8; Oct 8 and 9 lack the later GPS rows (below) |
+| Oct 12 | 7 | 21,686 | 4,017 | 1,048 | 744 | |
+| Oct 19 | 7 | 21,657 | 3,973 | 1,084 | 871 | |
+| Oct 26 | 7 | 22,003 | 4,166 | 932 | 782 | |
+| Nov 2 | 7 | 21,695 | 4,010 | 768 | 1,033 | |
+| Nov 9 | 7 | 21,913 | 3,971 | 939 | 728 | |
+| Nov 16 | 7 | 23,061 | 4,286 | 951 | 756 | the busiest week |
+| Nov 23 | 7 | 16,282 | (break) | 727 | 746 | Thanksgiving Break: Mon to Wed 4,535, 4,306, 4,466; Thu 732, Fri 770 |
+
+**A normal day** (Thanksgiving Break's weekdays left out): a weekday has about **4,000 rows** (median 4,014 over 32
+weekdays), a Saturday about 950, a Sunday about 770:
+
+| | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Rows (median) | 3,978 | 4,091 | 4,128 | 3,822 | 4,009 | 945 | 769 |
+| Days | 6 | 6 | 6 | 7 | 7 | 8 | 8 |
 
 Weekends are small because only the evening routes (North, South, East, Central; South Loop Shuttle on
 Saturdays) run. On weekdays the busiest hours are 7 to 10 AM and 4 to 7 PM.
+
+**Thanksgiving Break (Mon to Fri, November 23 to 27)** is set apart in every table that compares days. The buses
+ran a full weekday on Monday to Wednesday (all 13 weekday lines, the same rows as a normal weekday). On Thursday
+and Friday only the evening lines ran, as on a weekend: the operator's announcement "Thanksgiving Holiday Shuttle
+Schedule" said the medical center shuttles, Midway Metra, 53rd Street Express, Downtown Campus Connector and Red
+Line/Arts Block would not run and the evening lines would come every 30 minutes. The weekends around the break looked
+like normal weekends. Monday, November 30 was still running when these numbers were taken (2,877 rows by 5:41 PM)
+and is not counted.
 
 **Lines:** 14 of the 15 lines in the official timetable have rows. The 15th, "Move In Charter", has no trips
 scheduled this term. Rows per line: Apostolic/Drexel 1,791 · 53rd Street Express 1,662 · Downtown Campus Connector
