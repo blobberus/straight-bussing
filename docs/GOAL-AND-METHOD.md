@@ -252,14 +252,31 @@ A version that fails keeps Passio's time in the app. No exceptions near a deadli
 
 ### 5.5 Timeline
 
+**What happened to the October plan** (written October 13; checked November 30):
+
+| Planned | What happened |
+|---|---|
+| now to Oct 19: collect | Done, and collection goes on. Passio's predictions from Oct 12, the stops Passio skips from Oct 13, the GPS sweep for frozen or lapped buses from Oct 17 (E21), the closest-approach rule from Nov 17 (DC-030). Each gap so far (a feed outage on Oct 28 evening, Nov 5 late morning, Nov 16 noon) led to a safety net (DC-021, DC-023, DC-028). |
+| Oct 19: E20, first look at Passio at every lead | Done as E24 on Oct 25 (13 days, under the 10% rule): 93% of Passio's misses are a bus coming later than shown, and the bus's next trip is far worse than its current one. |
+| ~Oct 22: decide part A (a correction on Passio) | Decided against a fixed correction: a per-stop shift learned on past days makes Passio "too late" 2 to 5 times in 10 instead of 1 in 10 (E24, leak-checked Nov 1). |
+| Oct 22 to Nov 4: parts B and C, the blend | Replaced by one learned model for every situation, tested on the data repo's bench (E26, Nov 1). Best: a small network tuned to the safety rule (`deep_safe`), inside the window 27 / 15 / 15 / 26 / 13% vs Passio 18 / 10 / 11 / 21 / 12% (Oct 20 to 30). |
+| Nov 5 to 12: ship evaluation, model freeze Nov 12 | No candidate passed: on Nov 11 `deep_safe` lost on 45 of the 67 flagged slices with enough samples (bench step 13). No model was frozen. |
+| Fri Nov 20: ship whatever passed | Nothing had passed, so nothing shipped. The app keeps Passio's live time; that day the website stopped showing Passio's filler times as live (DC-031). `learned.json` has never been deployed. |
+| Nov 30: rerun on November | E35 (section 3.0): the bench's models on Nov 2 to 29, which none of them had seen. |
+
+**Proposed next timeline (a proposal for the owner, not adopted).** It follows the 2026-27 College Catalog
+(`data/calendar.json`): last class week Nov 30 to Dec 4, reading period Dec 5 to 7, finals Dec 8 to 11, winter break
+Dec 12 to Jan 3, Winter Quarter from Mon Jan 4 (Martin Luther King Jr. Day Jan 18). It keeps the 10-test-day rule
+and the gate (5.4) as they are.
+
 | When | What |
 |---|---|
-| now to Oct 19 | Collect. Every arrival and every Passio prediction 1 to 30 minutes ahead are logged; since Oct 13 also the stops Passio skips (DATA-GUIDE, "Is every station and line collected?"). |
-| **Oct 19** | **E20, first look**: Passio and the timetable at every lead with a week of `predictions.csv`, per-trip and rider's-view scores, the end-of-line wait measured. |
-| **~Oct 22 (2 weeks of data)** | First decision on part A (Passio correction), tuned against the 1% rule. First version of part B. |
-| Oct 22 to Nov 4 | Weekly re-runs; parts B and C; the blend. |
-| **Nov 5 to 12 (4 weeks)** | Ship evaluation against section 5.4. Model freeze Nov 12. |
-| **Fri Nov 20** | Ship whatever passed, before Thanksgiving Break (Nov 23 to 27). Keep collecting and improving afterwards. |
+| Dec 1 to 4 | Pick ONE candidate and freeze it: the model, its settings and its training days (Oct 12 to Nov 29), all chosen without looking at any later day. The owner decides 1.4 items 3 and 4 (which Passio to beat, which days count). |
+| Nov 30 to Dec 11 (12 days: 5 class, 3 reading period, 4 finals) | **Shadow test 1.** The frozen model is scored every day on the archived tables and never shown to riders. Reading period and finals are their own slices. |
+| Dec 12 to Jan 3 (winter break) | Not test days (proposal). Add the inputs E26 found missing (lateness carried into the next trip, the next trip's printed departure, spacing on trips with no timetable, time at stops) and build the deploy path of RouteKnower section 9 behind its `approved.json` gate (nothing reaches riders). Check the new timetable file: the one in use ends Dec 1. |
+| Jan 4 to 22 (Winter Quarter weeks 1 to 3) | **Shadow test 2** on the winter timetable: the frozen model, or a second one frozen on Jan 3 with the new inputs, on at least 10 class days (Jan 18 apart). |
+| Jan 25 to 29 | Gate decision (5.4) on shadow test 2, every flagged slice included; owner review. |
+| from Feb 1 | If it passed: ship behind the gate, every time labelled "est." with its source, weekly checks (RouteKnower 6.7). If not: Passio stays, and the next decision comes before winter finals (about Mar 1). |
 
 ### 5.6 What still limits us (November 30, 2026)
 
