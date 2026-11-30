@@ -6,10 +6,15 @@
 > Claude agent. Agents: read this whole file before running an experiment, follow **§10 Agent
 > protocol**, and log every result in **§11**.
 >
-> Status: **collecting arrivals, Passio's predictions 1-30 min ahead (`predictions.csv`, since 2026-10-12) and
-> weather/traffic context; E00, E01, E04, E15, E18, E19 done.** Owner goal since 2026-10-17: the **10 minute shrink** (3 min at >= 30 min ahead, 2 min at >= 20 min, 1 min below; it replaced the 10% rule of 2026-10-12, E19). Created 2026-10-08,
-> revised the same day after an objective review (§13). Ship target: **Fri Nov 20, 2026**, before
-> Thanksgiving Break (§8). Improving the data and the model continues after shipping.
+> Status (2026-11-30): **collecting arrivals (from 2026-10-08), Passio's predictions 1-30 min ahead (`predictions.csv`,
+> from 2026-10-12: 49 service days through Nov 29) and weather/traffic context; experiments to E35 in §11.** Owner goal
+> since 2026-10-17: the **10 minute shrink** (3 min at >= 30 min ahead, 2 min at >= 20 min, 1 min below; it replaced the
+> 10% rule of 2026-10-12, E19). **No model has passed the ship gate (§6.6)**: the best, `deep_safe`, beats Passio up to
+> 30 min on 28 unseen November days but is more than 10% worse on four routes (E35). The ship target Fri Nov 20 passed
+> with nothing shipped; the app keeps Passio's live time (since Nov 20 the website shows Passio's filler times as
+> estimates, DC-031). Standings: `docs/GOAL-AND-METHOD.md` 3.0; proposed next timeline (owner to approve): GOAL-AND-METHOD
+> 5.5 (shadow tests Nov 30 to Dec 11 and Jan 4 to 22, gate decision Jan 25 to 29). Created 2026-10-08, revised the same
+> day after an objective review (§13).
 
 Related files (read, don't duplicate): `docs/DATA.md` (CSV schemas, detector, context data), `docs/ALGORITHMS.md`
 (math of the existing models), `docs/BACKTEST.md` (latest backtest report), browsable data + viewer:
@@ -24,8 +29,9 @@ this file) and `docs/DATA-GUIDE.md` (every file and column with the numbers so f
 ## 0. Summary
 
 - **Collection:** ~180 arrivals per service hour in the daytime and ~300 in the 4-7 PM peak, when the night
-  routes join; a full day should be **~4,000-4,500 rows** (re-measure after the first complete day). A clean
-  4-week dataset exists around **Nov 5**: the earliest honest "ship" evaluation.
+  routes join; a class weekday logs a median of **4,019 arrivals** (3,656 to 4,538), a weekend day about 900
+  (Oct 10 to Nov 29, 150,137 rows on 51 days). Four clean weeks existed by Nov 8; 49 days of Passio's predictions by
+  Nov 29 (`docs/GOAL-AND-METHOD.md` 3.0, 5.6).
 - **Context:** weather (Chicago Midway observations + campus-point model data, 2018 to today) and typical traffic
   (City of Chicago Traffic Tracker, 2018 to Apr 2026) are collected and joined to every arrival (§3.4).
   Rain and snow slow Hyde Park traffic by only ~2-4.5 % (E15), so weather is a **secondary** factor; same-day
@@ -35,8 +41,8 @@ this file) and `docs/DATA-GUIDE.md` (every file and column with the numbers so f
   winner into the live site** (§9).
 - **The live site ignores the learned model today.** Pages builds from `main`; `learned.json` only lives on the
   `data` branch. Shipping a model is a deliberate, gated step (§9).
-- **The app does not wait on the model.** It works with Passio and the schedule. If no model passes the ship gate
-  (§6.6) by Nov 12, ship without it and keep improving.
+- **The app does not wait on the model.** It works with Passio and the schedule. No model passed the ship gate
+  (§6.6) by Nov 12, so the app shipped without one and work goes on (E35; GOAL-AND-METHOD 5.5).
 
 ## 1. What we are predicting
 
@@ -470,7 +476,7 @@ reviewed change, owner's go-ahead):
 - Are some stops request-only at night (no row when skipped)? Affects Q4 and the night-route models.
 - Does the academic calendar (class changes at :50 to :10) show up in dwell and run times? E08, E14.
 - How different is campus weather from Midway's (lake effect)? Compare `wx_*` with `gr_*` once wet days accumulate.
-- Permission from UChicago Transportation is still unresolved (`.claude/rules/project.md`); collection stays low-volume, public-data-only.
+- Permission from UChicago Transportation / Passio: granted 2026-10-11 (`.claude/rules/project.md`; permission is not endorsement). Collection stays low-volume and public-data-only.
 
 ## 13. Review log (objective review, 2026-10-08)
 
