@@ -79,6 +79,19 @@ The owner asked to leave huge errors out because they come from different proble
    Under 10 minutes the 1-minute floor is assumed (the old proposal: at 1 to 3 minutes ahead a 10% rule was only 6 to
    18 seconds, tighter than the arrival detector's own accuracy and finer than the app's whole minutes). Owner to
    confirm.
+3. **Do Passio's filler times count against Passio?** (New, November 30.) Since the evening of October 27 Passio
+   fills many stop times with "the stop before plus 2 seconds" (DC-031). Since November 20 the website no longer
+   shows those as live times; it shows its own estimate, marked "est.". The ship gate asks a model to beat
+   "Passio". That can mean (a) Passio as the feed sends it, filler included (the numbers in 3.0), (b) Passio with
+   the filler times left out, or (c) what the app shows riders now (filler replaced by the app's estimate).
+   Proposed: (c), because a model only has to beat what riders see. Owner to decide.
+4. **Do break days count as test days?** (New, November 30.) Thanksgiving Break (November 21 to 29) had
+   weekday-sized service Monday to Wednesday and weekend-sized service Thursday to Sunday; Passio scored better there
+   at 10 minutes and more ahead, and was too late more often under 10 minutes. Winter break (December 12 to January 3)
+   will be quieter still. Proposed: the 10 test days must be class days; break days are their own slice, where a
+   model may not be more than 10% worse than Passio (like a route). Owner to decide.
+5. **A new target date.** Fri November 20 passed with nothing to ship (5.4). The proposal in 5.5 tests a frozen
+   model in the shadow in December and January and ships no earlier than late January. Owner to decide.
 
 ## 2. How every prediction is scored
 
