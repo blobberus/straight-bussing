@@ -83,9 +83,12 @@ The owner asked to leave huge errors out because they come from different proble
 3. **Do Passio's filler times count against Passio?** (New, November 30.) Since the evening of October 27 Passio
    fills many stop times with "the stop before plus 2 seconds" (DC-031). Since November 20 the website no longer
    shows those as live times; it shows its own estimate, marked "est.". The ship gate asks a model to beat
-   "Passio". That can mean (a) Passio as the feed sends it, filler included (the numbers in 3.0), (b) Passio with
-   the filler times left out, or (c) what the app shows riders now (filler replaced by the app's estimate).
-   Proposed: (c), because a model only has to beat what riders see. Owner to decide.
+   "Passio". That can mean (a) Passio as the feed sends it, filler included (the daily summary and E35 in 3.0;
+   after October 27, 5 minutes ahead: band B 15%, too late 34%), (b) Passio with the filler times left out (23%,
+   too late 22%, but a real forecast 5 minutes ahead exists for only 31% of arrivals, so it is scored on far fewer
+   of them; E34), or (c) what the app shows riders now (filler replaced by the app's estimate; not scored yet).
+   Proposed: (c), because a model only has to beat what riders see; until it is scored, report (a) and (b) side by
+   side. Owner to decide.
 4. **Do break days count as test days?** (New, November 30.) Thanksgiving Break (November 21 to 29) had
    weekday-sized service Monday to Wednesday and weekend-sized service Thursday to Sunday; Passio scored better there
    at 10 minutes and more ahead, and was too late more often under 10 minutes. Winter break (December 12 to January 3)
