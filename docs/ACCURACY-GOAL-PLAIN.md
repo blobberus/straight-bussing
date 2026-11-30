@@ -1,4 +1,4 @@
-# The accuracy goal, in plain English (2026-10-17)
+# The accuracy goal, in plain English (goal of 2026-10-17; numbers of 2026-11-30)
 
 What "a good arrival time" means for Straight Bussing, how it is checked, and where things stand. The full
 technical version is `docs/GOAL-AND-METHOD.md`; how the data is collected is `docs/HOW-DATA-IS-COLLECTED.md`.
@@ -36,23 +36,39 @@ for that moment either, because it never knows exactly when the bus will come.
 - A new way of predicting may only be shown to riders after it beats Passio on **at least 10 test days** it never
   learned from, without being too late more often, and without being much worse on any route.
 
-## 5. Where things stand (October 12 to 16)
-Share of buses where Passio's time was close enough:
+## 5. Where things stand (October 12 to November 29: 49 days)
+Share of buses where Passio's time was close enough **and** not too late (the goal's measure: it should be 50% or
+more), and how often Passio's time was too late:
 
-| How far ahead | Passio | Passio too late |
+| How far ahead | Passio close enough, not too late | Passio too late |
 |---|---|---|
-| under 10 minutes (checked once) | 22% | 10% |
-| 10 to 15 minutes | 13% | 10% |
-| 15 to 20 minutes | 14% | 8% |
-| 20 to 30 minutes | 26% | 6% |
-| 30 to 45 minutes | 12% | 4% |
+| under 10 minutes (checked once) | 17% | 27% |
+| 10 to 15 minutes | 11% | 17% |
+| 15 to 20 minutes | 12% | 11% |
+| 20 to 30 minutes | 23% | 8% |
+| 30 to 45 minutes | 14% | 3% |
 
-So Passio is rarely close enough by this goal. The first learned corrections (the Colab notebook,
-`experiments/routeknower/colab/`) help a little in some ranges, not yet enough, and a neural network did not help
-with the few days of data so far. The big misses mostly come from buses leaving the end of their line late (driver
-breaks, long waits), which the data does not show yet; better information will help more than a bigger model.
+- **Nothing meets the goal yet**, at any distance.
+- **Passio changed on October 27.** Since that evening it fills about half of its times with a placeholder ("the
+  stop before plus 2 seconds"). Under 10 minutes its time is now too late about a third of the time (11% before).
+  Its real forecasts got a little better, but there are far fewer of them. Since November 20 the website shows its
+  own estimate, marked "est.", where Passio only has a placeholder.
+- **Weekends and Thanksgiving Break** (November 21 to 29) are easier far ahead, with fewer buses and less traffic,
+  but Passio is too late more often close to the stop.
+- **The best learned model so far** (a small neural network) was tested on 28 days of November it never learned
+  from: close enough and not too late 28 / 16 / 16 / 28 / 13% against Passio's 15 / 12 / 13 / 24 / 15%, and too late
+  half as often under 10 minutes (17% against 36%). But on four lines (North, South, Regents Express, Red Line/Arts
+  Block) it is clearly worse than Passio at some distances, and 30 to 45 minutes ahead it is worse than Passio. So it may
+  not be shown to riders yet.
+- **Nothing has been shown to riders.** The November 20 target passed with nothing ready, and the app keeps
+  Passio's time. A proposal for the owner (not decided): test one fixed model quietly, without showing it, from
+  November 30 to December 11 and again in the first three weeks of the winter quarter, decide January 25 to 29, and
+  show it from February 1 at the earliest if it passes.
+
+The big misses still mostly come from buses leaving the end of their line late (driver breaks, long waits) and from
+lines with no timetable. Better information about that will help more than a bigger model.
 
 ## 6. Where to look
 - The daily scores: `data/eta/summary.csv` on the data branch (`pass_shrink` = close enough by this goal).
 - A readable report: `python tools/build_eta_dataset.py report data/eta/summary.csv`.
-- The full rules and plan: `docs/GOAL-AND-METHOD.md`.
+- The full rules, every period and the plan: `docs/GOAL-AND-METHOD.md` (sections 3.0 and 5.5).
