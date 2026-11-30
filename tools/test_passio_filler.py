@@ -191,6 +191,67 @@ def test_late_table_before_and_since():
     assert res["before"]["ALL"] == {} or res["before"]["ALL"]["shown"] == 0
 
 
+def test_band_b_is_allowed_early_to_one_percent_late():
+    assert F.band_b(-60, 300) and F.band_b(3, 300) and not F.band_b(4, 300) and not F.band_b(-61, 300)
+    assert F.band_b(-180, 1800) and F.band_b(18, 1800) and not F.band_b(19, 1800) and not F.band_b(-181, 1800)
+    assert F.band_b(-120, 1200) and not F.band_b(-121, 1200)                     # 2 min allowed at 20 min ahead
+
+
+def test_goal_metrics_gross_out_of_band_late_in():
+    m = F.goal_metrics({DAY: [0, -50, 2, 700, 100]}, 300)    # 700 s off = gross miss (> 10 min) and too late
+    assert m["n"] == 5 and m["gross"] == 1 and m["days"] == 1, m
+    assert m["band_b"] == 0.75 and m["within"] == 0.75, m   # 3 of the 4 non-gross rows (100 s is out)
+    assert m["late_1"] == 0.4 and m["late_2"] == 0.2, m     # 700 and 100 are > 3 s late; only 700 is > 2 min
+    assert m["band_b_lo"] is None, m                        # one day: no interval
+    m = F.goal_metrics({"2026-11-19": [0, 0], "2026-11-20": [500, 500]}, 600)
+    assert m["band_b"] == 0.5 and m["band_b_lo"] == 0.0 and m["band_b_hi"] == 1.0, m
+    assert F.goal_metrics({}, 60)["band_b"] is None
+
+
+def test_week_groups_monday_to_sunday_clipped():
+    assert F.week_groups("2026-10-28", "2026-11-09") == [("week of Oct 26", "2026-10-28", "2026-11-01"),
+                                                         ("week of Nov 2", "2026-11-02", "2026-11-08"),
+                                                         ("week of Nov 9", "2026-11-09", "2026-11-09")]
+    assert F.parse_period("after=2026-10-28:2026-11-29") == ("after", "2026-10-28", "2026-11-29")
+
+
+def test_goal_end_to_end_three_ways():
+    d = tmp()
+    write_pred(d, UPD)
+    # at 2 min ahead C showed the filler T0 + 304 (bus at T0 + 250: 54 s late), at 5 min A's normal T0 + 30 (on time)
+    p = write_preds(d / "predictions.csv", [pred_row(T0 + 250, 120, T0 + 304, T0),
+                                            pred_row(T0 + 30, 300, T0 + 30, T0, veh="V2", trip="T9", stop="A")])
+    arr = d / "arrivals.csv"
+    arr.write_text("epoch,route_id,stop_id,trip_id,source\n%d,R1,C,T1,proximity\n%d,R1,A,T9,transition\n"
+                   "%d,R1,B,T1,gps\n" % (T0 + 250, T0 + 30, T0 + 200), encoding="utf-8")
+    res = run("goal", "--pred-dir", str(d), "--predictions", str(p), "--arrivals", str(arr),
+              "--period", f"x={DAY}:{DAY}", "--boots", "0", "--csv", str(d / "g.csv"))
+    got = {r["lead_s"]: r for r in res}
+    two, five = got[120], got[300]
+    assert two["arrivals"] == 2 and two["filler_share"] == 1.0 and two["cover_shown"] == 0.5, two  # gps row no target
+    assert two["shown_band_b"] == 0.0 and two["shown_late_1"] == 1.0 and two["filler_n"] == 1, two
+    assert two["without_filler_n"] == 0 and two["without_filler_band_b"] is None and two["cover_without_filler"] == 0, two
+    assert five["shown_band_b"] == 1.0 and five["without_filler_band_b"] == 1.0 and five["filler_n"] == 0, five
+    assert got[60]["shown_n"] == 0 and five["bin"].startswith("under 10"), got[60]
+    rows = list(csv.DictReader(open(d / "g.csv", encoding="utf-8")))
+    assert len(rows) == len(F.LEADS) and rows[0]["group"] == "x"
+
+
+def test_lines_maps_trips_to_lines():
+    d = tmp()
+    write_pred(d, UPD)
+    arr = d / "arrivals.csv"
+    arr.write_text("epoch,route_id,stop_id,trip_id,source\n%d,R1,C,T1,proximity\n" % (T0 + 250), encoding="utf-8")
+    res = run("lines", "--pred-dir", str(d), "--arrivals", str(arr), "--from", DAY, "--to", DAY)
+    got = {r["route_id"]: r for r in res}
+    assert got["R1"]["entries"] == 6 and got["R1"]["filler"] == 3 and got["R1"]["filler_share"] == 0.5, got
+    assert got["?"]["entries"] == 1 and got["?"]["normal"] == 1, got      # T9 is in no arrivals row
+    p = write_preds(d / "predictions.csv", [pred_row(T0 + 30, 300, T0 + 30, T0, veh="V2", trip="T9", stop="A",
+                                                     route="R2")])
+    res = run("lines", "--pred-dir", str(d), "--arrivals", str(arr), "--predictions", str(p), "--from", DAY, "--to", DAY)
+    assert {r["route_id"] for r in res} == {"R1", "R2"}, res
+
+
 TESTS = [v for k, v in dict(globals()).items() if k.startswith("test_")]
 
 

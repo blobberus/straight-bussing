@@ -14,6 +14,11 @@ a filler run follows is its HEAD (a real time: it stays live). Every other entry
   python tools/passio_filler.py late  --pred-dir DIR --predictions ... --arrivals arrivals.csv [--lead 300]
                                       [--split "2026-10-27 18:00"] [--from D] [--to D]
   python tools/passio_filler.py mark  --pred-dir DIR --in predictions.csv|eta-<day>.csv.gz --out marked.csv[.gz]
+  python tools/passio_filler.py goal  --pred-dir DIR --predictions ... [--arrivals arrivals.csv]
+                                      [--period before=2026-10-12:2026-10-26 --period after=2026-10-28:2026-11-29]
+                                      [--weeks] [--csv out.csv]
+  python tools/passio_filler.py lines --pred-dir DIR --arrivals arrivals.csv [--predictions ...] --from D --to D
+                                      [--csv out.csv]
 
 DIR holds the archived `pred-updates-<day>.jsonl.gz` (release assets data-archive-YYYY-MM: `gh release download
 data-archive-2026-11 -p "pred-updates-*" -D DIR`). P.csv: `data/ground_truth/predictions.csv` and its
@@ -25,17 +30,26 @@ merged by `merge_predictions.py`). A row is joined to its update entry on vehicl
 trip id can differ: DC-010's re-matched trip ids) and gets that entry's kind. Metrics per kind and lead: pass = within
 the owner's allowed error (`arrivals_lib.shrink_tol`: 3 min at 30 min ahead, 2 at 20, 1 below), late = shown more than
 2 min later than the bus came (docs/PASSIO-FEED-ISSUES.md section 2), early = more than 2 min earlier, within 1 min,
-median error (predicted - actual; positive = shown later than the bus came). Stdlib only. Tests:
-tools/test_passio_filler.py.
+median error (predicted - actual; positive = shown later than the bus came).
+
+`goal` scores Passio as the owner's goal does (docs/GOAL-AND-METHOD.md sections 1 and 2): band B = from the allowed
+error too early to 1% of the lead too late, too late = shown more than 1% of the lead later than the bus came, gross
+misses (more than 10 min or half the lead off) out of band B and "within" but in "too late"; one sample per arrival
+and lead (predictions.csv), the 5 min lead standing for the goal bin under 10 min (measured once per arrival), 10 /
+15 / 20 / 30 min for the bins above; 95% interval = bootstrap over whole service days. Each period or week three
+ways: as shown (every row), without filler (Passio's own forecasts: head, normal and unmatched rows) and filler only,
+plus the share of the arrivals with a time on display (arrivals.csv rows Passio could have named: no `gps` rows).
+`lines`: the share of each line's update entries that are filler, per day (trip -> line by arrivals.csv and
+predictions.csv). Stdlib only. Tests: tools/test_passio_filler.py.
 """
-import argparse, csv, gzip, statistics, sys
+import argparse, csv, gzip, random, statistics, sys
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import arrivals_lib as L
-from build_eta_dataset import load_pred_updates, service_day_of, day_bounds
+from build_eta_dataset import load_pred_updates, service_day_of, day_bounds, GROSS
 
 FILLER_S = 3                   # web core/eta.js FILLER_S, iOS Kit: the app's rule
 KINDS = ("filler", "head", "normal")
@@ -43,6 +57,11 @@ LEADS = L.PRED_LEADS           # predictions.csv target leads, seconds
 LATE_S = 120                   # "late": shown more than 2 min later than the bus came (PASSIO-FEED-ISSUES.md section 2)
 SPLIT = "2026-10-27 18:00"     # PASSIO-FEED-ISSUES.md section 2 "before" / "since" (Chicago time)
 ALL_TIME = (0, 1 << 62)
+PERIODS = ("before=2026-10-12:2026-10-26", "after=2026-10-28:2026-11-29")   # goal: whole days before / after the onset
+GOAL_LEADS = {300: "under 10 (5 min ahead)", 600: "10-15 (10 min ahead)", 900: "15-20 (15 min ahead)",
+              1200: "20-30 (20 min ahead)", 1800: "30-45 (30 min ahead)"}       # build_eta_dataset GOAL_BINS
+WAYS = ("shown", "without_filler", "filler")                                  # goal: every row / not filler / filler
+BOOTS = 1000
 
 
 # ---------------------------------------------------------------- the rule
@@ -453,6 +472,168 @@ def cmd_mark(a, out=None):
     return c
 
 
+def band_b(err, lead):
+    """The goal's window (reading B): from the allowed error too early to 1% of the lead too late."""
+    return -L.shrink_tol(lead) <= err <= 0.01 * lead
+
+
+def goal_day(errs, lead):
+    """One day's errors at one lead -> (n, n without gross misses, band B, within the allowed error, too late > 1%,
+    late > 2 min, gross)."""
+    ok = [e for e in errs if not GROSS(e, lead)]
+    return (len(errs), len(ok), sum(band_b(e, lead) for e in ok), sum(abs(e) <= L.shrink_tol(lead) for e in ok),
+            sum(e > 0.01 * lead for e in errs), sum(e > LATE_S for e in errs), len(errs) - len(ok))
+
+
+def goal_metrics(by_day, lead, boots=BOOTS, seed=7):
+    """{service_day: [err]} at one lead -> dict days, n, band_b, within, late_1, late_2, gross (shares; band B and
+    within over the rows that are no gross miss, the late shares over all rows) and band_b_lo / band_b_hi, late_1_lo /
+    late_1_hi: 95% bootstrap interval over whole days (None with one day)."""
+    d = {day: goal_day(v, lead) for day, v in by_day.items() if v}
+    tot = [sum(x[i] for x in d.values()) for i in range(7)]
+    out = {"days": len(d), "n": tot[0], "band_b": tot[2] / tot[1] if tot[1] else None,
+           "within": tot[3] / tot[1] if tot[1] else None, "late_1": tot[4] / tot[0] if tot[0] else None,
+           "late_2": tot[5] / tot[0] if tot[0] else None, "gross": tot[6],
+           "band_b_lo": None, "band_b_hi": None, "late_1_lo": None, "late_1_hi": None}
+    days = sorted(d)
+    if len(days) > 1 and boots:
+        rnd, bs, ls = random.Random(seed), [], []
+        for _ in range(boots):
+            pick = [d[rnd.choice(days)] for _ in days]
+            n, ok = sum(x[0] for x in pick), sum(x[1] for x in pick)
+            if ok:
+                bs.append(sum(x[2] for x in pick) / ok)
+            if n:
+                ls.append(sum(x[4] for x in pick) / n)
+        for k, v in (("band_b", sorted(bs)), ("late_1", sorted(ls))):
+            if v:
+                out[k + "_lo"], out[k + "_hi"] = v[int(0.025 * len(v))], v[int(0.975 * len(v)) - 1]
+    return out
+
+
+def parse_period(s):
+    """'name=YYYY-MM-DD:YYYY-MM-DD' -> (name, from, to)."""
+    name, _, span = s.partition("=")
+    a, _, b = span.partition(":")
+    date.fromisoformat(a), date.fromisoformat(b)
+    return name, a, b
+
+
+def week_groups(day_from, day_to):
+    """Monday-to-Sunday weeks touching [day_from, day_to] -> [(name 'week of Mon D', from, to)] clipped to the span."""
+    d0, d1 = date.fromisoformat(day_from), date.fromisoformat(day_to)
+    out, mon = [], d0 - timedelta(days=d0.weekday())
+    while mon <= d1:
+        a, b = max(mon, d0), min(mon + timedelta(days=6), d1)
+        out.append((f"week of {mon:%b} {mon.day}", a.isoformat(), b.isoformat()))
+        mon += timedelta(days=7)
+    return out
+
+
+def cmd_goal(a, out=None):
+    out = out or sys.stdout
+    groups = [parse_period(p) for p in (a.period or PERIODS)]
+    if a.weeks:
+        groups += week_groups(min(g[1] for g in groups), max(g[2] for g in groups))
+    lo, hi = min(g[1] for g in groups), max(g[2] for g in groups)
+    preds = read_predictions(a.predictions, lo, hi)
+    missing = mark_rows(preds, a.pred_dir)
+    targets = Counter()
+    if a.arrivals:
+        arr, _ = read_arrivals(a.arrivals, lo, hi)
+        targets = Counter(x[0] for x in arr if x[4] != "gps")
+    res = []
+    print("Passio by the owner's goal (band B = allowed error too early to 1% of the lead too late; too late = shown more"
+          " than 1% of the lead later than the bus came; gross misses out of band B, in too late; [95% interval over "
+          "days])" + (f"; no pred-updates file: {', '.join(missing)}" if missing else ""), file=out)
+    for name, d0, d1 in groups:
+        days = [d for d in days_between(d0, d1) if d in preds]
+        arrivals = sum(targets[d] for d in days)
+        print("", file=out)
+        print(f"{name}: {d0} to {d1}, {len(days)} days with predictions"
+              + (f", {arrivals} arrivals Passio could have named" if a.arrivals else ""), file=out)
+        print("  lead                    |      n  filler | band B: as shown [interval]  without filler [interval]  "
+              "filler | within: shown / w/o | too late > 1%: shown / w/o / filler | > 2 min: shown / w/o | a time "
+              "shown: all / w/o filler", file=out)
+        for lead in LEADS:
+            sel = {w: defaultdict(list) for w in WAYS}
+            for d in days:
+                for r in preds[d]:
+                    if r["lead"] != lead:
+                        continue
+                    sel["shown"][d].append(r["err"])
+                    sel["filler" if r["kind"] == "filler" else "without_filler"][d].append(r["err"])
+            m = {w: goal_metrics(sel[w], lead, a.boots) for w in WAYS}
+            n_all, n_wo = m["shown"]["n"], m["without_filler"]["n"]
+            row = {"group": name, "from": d0, "to": d1, "lead_s": lead, "bin": GOAL_LEADS.get(lead, "diagnostic"),
+                   "arrivals": arrivals, "filler_share": m["filler"]["n"] / n_all if n_all else None,
+                   "cover_shown": n_all / arrivals if arrivals else None,
+                   "cover_without_filler": n_wo / arrivals if arrivals else None}
+            for w in WAYS:
+                for k, v in m[w].items():
+                    row[f"{w}_{k}"] = v
+            res.append(row)
+            iv = lambda w: (f"[{pct(m[w]['band_b_lo'])} to {pct(m[w]['band_b_hi'])}]" if m[w]["band_b_lo"] is not None
+                            else "")
+            lab = GOAL_LEADS.get(lead, f"{lead // 60} min (diagnostic)")
+            print(f"  {lab:23s} | {n_all:6d} {pct(row['filler_share']):>6} | {pct(m['shown']['band_b'], 1):>6} "
+                  f"{iv('shown'):14s} {pct(m['without_filler']['band_b'], 1):>6} {iv('without_filler'):14s} "
+                  f"{pct(m['filler']['band_b'], 1):>6} | {pct(m['shown']['within']):>4} / {pct(m['without_filler']['within']):>4}"
+                  f" | {pct(m['shown']['late_1']):>4} / {pct(m['without_filler']['late_1']):>4} / {pct(m['filler']['late_1']):>4}"
+                  f" | {pct(m['shown']['late_2']):>4} / {pct(m['without_filler']['late_2']):>4} | "
+                  f"{pct(row['cover_shown'])} / {pct(row['cover_without_filler'])}", file=out)
+    if a.csv:
+        cols = ["group", "from", "to", "lead_s", "bin", "arrivals", "filler_share", "cover_shown", "cover_without_filler"]
+        cols += [f"{w}_{k}" for w in WAYS for k in ("days", "n", "band_b", "band_b_lo", "band_b_hi", "within", "late_1",
+                                                    "late_1_lo", "late_1_hi", "late_2", "gross")]
+        write_csv(a.csv, res, cols)
+    return res
+
+
+def cmd_lines(a, out=None):
+    out = out or sys.stdout
+    _, trip_route = read_arrivals(a.arrivals)
+    names = {}
+    for rows in (read_predictions(a.predictions).values() if a.predictions else ()):
+        for r in rows:
+            trip_route.setdefault(r["trip"], r["route"])
+            names[r["route"]] = r["route_name"]
+    res, unmapped = [], Counter()
+    for day in days_between(a.from_, a.to):
+        preds_d = day_entries(a.pred_dir, day)
+        if preds_d is None:
+            continue
+        c = defaultdict(Counter)
+        for (veh, trip, stop, made, pred, seq), k in kinds(preds_d).items():
+            rid = trip_route.get(trip)
+            if rid is None:
+                unmapped[day] += 1
+                rid = "?"
+            c[rid][k] += 1
+        for rid, cc in sorted(c.items()):
+            tot = sum(cc.values())
+            res.append({"day": day, "route_id": rid, "line": names.get(rid, rid), "entries": tot,
+                        "filler": cc["filler"], "head": cc["head"], "normal": cc["normal"],
+                        "filler_share": cc["filler"] / tot})
+    weeks = week_groups(a.from_, a.to)
+    wk = lambda d: next(n for n, x, y in weeks if x <= d <= y)
+    agg = defaultdict(Counter)
+    for r in res:
+        agg[(r["route_id"], wk(r["day"]))].update({"entries": r["entries"], "filler": r["filler"]})
+    print("Share of each line's update entries that are filler, by week (Mon to Sun; trip -> line by arrivals.csv"
+          f" and predictions.csv; {sum(unmapped.values())} entries of unknown trips as '?')", file=out)
+    print(f"{'line':28s} " + " ".join(f"{n[8:]:>8}" for n, _, _ in weeks), file=out)
+    for rid in sorted({k[0] for k in agg}, key=lambda r: names.get(r, r)):
+        cells = []
+        for n, _, _ in weeks:
+            c = agg.get((rid, n))
+            cells.append(f"{pct(c['filler'] / c['entries'] if c and c['entries'] else None):>8}")
+        print(f"{names.get(rid, rid)[:28]:28s} " + " ".join(cells), file=out)
+    if a.csv:
+        write_csv(a.csv, res, ["day", "route_id", "line", "entries", "filler", "head", "normal", "filler_share"])
+    return res
+
+
 def write_csv(path, rows, cols):
     p = Path(path)
     f = gzip.open(p, "wt", encoding="utf-8", newline="") if p.suffix == ".gz" else open(p, "w", encoding="utf-8", newline="")
@@ -466,15 +647,23 @@ def write_csv(path, rows, cols):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("days", "hours", "week", "late", "mark"):
+    for name in ("days", "hours", "week", "late", "mark", "goal", "lines"):
         s = sub.add_parser(name)
         s.add_argument("--pred-dir", required=True, help="folder of pred-updates-<day>.jsonl.gz")
-        if name in ("days", "week", "late"):
-            s.add_argument("--predictions", nargs="+", required=name != "days", default=[],
+        if name in ("days", "week", "late", "goal", "lines"):
+            s.add_argument("--predictions", nargs="+", required=name not in ("days", "lines"), default=[],
                            help="predictions.csv and its archive files")
-            s.add_argument("--from", dest="from_", required=name == "week")
-            s.add_argument("--to", required=name == "week")
             s.add_argument("--csv")
+        if name in ("days", "week", "late", "lines"):
+            s.add_argument("--from", dest="from_", required=name in ("week", "lines"))
+            s.add_argument("--to", required=name in ("week", "lines"))
+        if name in ("goal", "lines"):
+            s.add_argument("--arrivals", required=name == "lines")
+        if name == "goal":
+            s.add_argument("--period", action="append", help='"name=YYYY-MM-DD:YYYY-MM-DD" (repeat; default: '
+                           + " and ".join(PERIODS) + ")")
+            s.add_argument("--weeks", action="store_true", help="also every Monday-to-Sunday week of the span")
+            s.add_argument("--boots", type=int, default=BOOTS, help="bootstrap resamples over days (0 = no interval)")
         if name in ("week", "late"):
             s.add_argument("--arrivals", required=True)
             s.add_argument("--lead", type=int, default=300, choices=LEADS)
@@ -489,7 +678,8 @@ def main(argv=None):
             s.add_argument("--in", dest="inp", required=True)
             s.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-    return {"days": cmd_days, "hours": cmd_hours, "week": cmd_week, "late": cmd_late, "mark": cmd_mark}[a.cmd](a)
+    return {"days": cmd_days, "hours": cmd_hours, "week": cmd_week, "late": cmd_late, "mark": cmd_mark,
+            "goal": cmd_goal, "lines": cmd_lines}[a.cmd](a)
 
 
 if __name__ == "__main__":
