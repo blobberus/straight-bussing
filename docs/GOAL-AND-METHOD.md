@@ -6,7 +6,8 @@ plan. What the data files and their columns mean, with the numbers collected so 
 `docs/DATA-GUIDE.md`. The technical plan and experiment log behind this summary is `RouteKnower.md`; a visual
 overview is `docs/prediction-explainer.html`.
 
-Numbers below: data up to Tuesday, October 13, 2026, 4:20 PM.
+Numbers below: data up to Sunday, November 29, 2026 (sections 3.0, 5.4 to 5.6). Sections 3.1 and 4 keep the
+first looks of October, dated.
 
 ## 1. The goal
 
@@ -124,32 +125,97 @@ These rules make results comparable from one week to the next and between predic
 
 ## 3. Where we stand
 
-### 3.0 Under the 10 minute shrink (October 12 to 16, 2026; the daily summary)
-Passio, one sample per arrival and lead bin, huge misses set aside (`python tools/build_eta_dataset.py report
-data/eta/summary.csv`). **A first look: 5 days.**
+### 3.0 Under the 10 minute shrink (October 12 to November 29, 2026: 49 days)
 
-| Lead | Passio within the allowed error | (old 10% rule) | too late (more than 1% of the lead) |
-|---|---|---|---|
-| under 10 min (once per arrival, about 5 min ahead) | 22% | 8% | 10% |
-| 10 to 15 min | 13% | 16% | 10% |
-| 15 to 20 min | 14% | 24% | 8% |
-| 20 to 30 min | 26% | 31% | 6% |
-| 30 to 45 min | 12% | 13% | 4% |
+Passio, the time riders see today: one sample per arrival and lead bin, huge misses set aside, every service day
+with Passio's predictions in the daily summary (`experiments/routeknower/E35-scripts/standings.py`; every period
+and the timetable in `experiments/routeknower/E35-standings-tables.md`). The goal is **50% or more inside band B**
+in each bin.
 
-First learned corrections (Colab notebook, test days Oct 14 to 16, band B, goal bins): trees +0.3 points at 10 to
-15 minutes and +1.4 at 20 to 30, but -1.2 at 15 to 20 and no gain under 10, with less "too late"; one route (North)
-more than 10% worse; a deep network no real gain (RouteKnower E23c). The tables below are the October 13 look
-under the 10% rule.
+| Lead | Passio inside band B (the goal) | within the allowed error, either way | too late (more than 1% of the lead) | huge misses | arrivals with a Passio time |
+|---|---:|---:|---:|---:|---:|
+| under 10 min (once per arrival, about 5 min ahead) | 17% | 24% | 27% | 6% | 80% |
+| 10 to 15 min | 11% | 16% | 17% | 14% | 67% |
+| 15 to 20 min | 12% | 16% | 11% | 21% | 61% |
+| 20 to 30 min | 23% | 29% | 8% | 23% | 51% |
+| 30 to 45 min | 14% | 16% | 3% | 40% | 17% |
 
-**Newest (November 1, 19 days, RouteKnower E26):** the data repo's test bench (`algorithm-test/` in
-github.com/blobberus/straight-bussing-data, conclusion in `algorithm-test/CONCLUSION.md`) tested on October 20 to 30
-with every model trained on earlier days. Band B under 10 / 10 to 15 / 15 to 20 / 20 to 30 / 30 to 45 minutes:
-Passio 18 / 10 / 11 / 21 / 12%; a small neural network tuned to the safety rule 27 / 15 / 15 / 26 / 13%, no more
-often too late than Passio within the noise. Nothing meets the goal; even fits that see the answers stay under 34%,
-so better inputs (lateness carried into the next trip, spacing for frequency trips, time at stops, traffic, bus count
-changes) come before bigger models, and a language model is not worth training for this. The four biggest lateness
-perpetrators: trips with no timetable (the Downtown Campus Connector), buses already more than 10 minutes behind, the
-Red Line/Arts Block, and the 3 to 7 PM rush.
+Band B by period, and how often Passio was too late under 10 minutes:
+
+| Period | Days | under 10 | 10-15 | 15-20 | 20-30 | 30-45 | too late, under 10 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Before the filler (Oct 12 to 26) | 15 | 19% | 10% | 11% | 22% | 12% | 11% |
+| After the filler, class days (Oct 28 to Nov 20) | 24 | 15% | 11% | 11% | 22% | 14% | 35% |
+| Class weekdays (break left out) | 30 | 17% | 10% | 11% | 20% | 12% | 24% |
+| Class weekends | 10 | 20% | 19% | 18% | 36% | 28% | 39% |
+| Thanksgiving Break (Nov 21 to 29) | 9 | 16% | 15% | 16% | 30% | 23% | 42% |
+| Week of Oct 12 | 7 | 19% | 11% | 12% | 23% | 13% | 11% |
+| Week of Oct 19 | 7 | 19% | 10% | 11% | 21% | 12% | 12% |
+| Week of Oct 26 (filler from Tue evening) | 7 | 17% | 10% | 10% | 20% | 13% | 26% |
+| Week of Nov 2 | 7 | 15% | 11% | 11% | 23% | 15% | 35% |
+| Week of Nov 9 | 7 | 15% | 12% | 12% | 22% | 13% | 36% |
+| Week of Nov 16 | 7 | 16% | 12% | 13% | 24% | 15% | 36% |
+| Week of Nov 23 (Thanksgiving Break) | 7 | 16% | 15% | 16% | 29% | 21% | 41% |
+
+**Passio's filler times, set apart** (RouteKnower E34, DC-031; scored on `predictions.csv` at exactly 5, 10, 15, 20
+and 30 minutes ahead, so the numbers differ a little from the daily summary's):
+
+| Lead | Band B before (Oct 12 to 26) | After, as sent (Oct 28 to Nov 29) | After, filler left out | Too late: before / as sent / filler left out | Arrivals with a time: before / as sent / filler left out |
+|---|---:|---:|---:|---|---|
+| 5 min | 16.5% | 15.0% | 22.7% | 11% / 34% / 22% | 80% / 68% / 31% |
+| 10 min | 10.3% | 11.6% | 14.5% | 11% / 24% / 18% | 74% / 64% / 34% |
+| 15 min | 11.2% | 12.7% | 14.2% | 10% / 15% / 14% | 69% / 58% / 35% |
+| 20 min | 23.4% | 25.6% | 29.7% | 8% / 10% / 12% | 57% / 47% / 31% |
+| 30 min | 16.1% | 20.1% | 24.1% | 3% / 2% / 3% | 18% / 15% / 8% |
+
+What this says:
+- **Nothing meets the goal.** Over 49 days Passio is inside band B 11 to 23% of the time; the goal is 50%.
+- **The filler made Passio too late more often.** From the evening of October 27 Passio fills about half of its
+  stop times with "the stop before plus 2 seconds" (49 to 59% of entries every day through November 29). Under 10
+  minutes ahead its times are now too late (the bus came earlier than shown) about 34% of the time instead of 11%.
+  Band B as sent stayed about the same, because the real forecasts that are left got a little better (22.7% under 10
+  minutes without the filler). But a real Passio forecast 5 minutes ahead now exists for only 31% of arrivals (77%
+  before).
+- **No other trend.** Week to week, band B moves by a few points and does not improve.
+- **Weekends and break days are easier far ahead** (20 to 30 minutes: 36% on class weekends vs 20% on class
+  weekdays), with fewer buses and less traffic, but under 10 minutes Passio is too late more often there (39 to 42%).
+  In Thanksgiving week the shuttles ran about as many arrivals as a class weekday Monday to Wednesday (4,300 to 4,500
+  a day) and weekend-sized service Thursday to Sunday.
+- **The 1% rule is far off.** Passio is too late 27 / 17 / 11 / 8 / 3% of the time; "under 1%" holds in no bin.
+- **The printed timetable is no answer.** On the arrivals it covers (not the Downtown Campus Connector): band B 11 /
+  12 / 13 / 21 / 26%, too late 26 to 28% in every bin; timetable + current delay 10 / 9 / 12 / 22 / 21%, too late 41
+  to 46%. It beats Passio only 30 to 45 minutes ahead, and only by being too late ten times as often.
+
+**Learned models on November (RouteKnower E35, November 30).** The data repo's test bench, on Nov 2 to 29: 28 days
+none of the models had seen (`deep_safe`'s settings were picked on Oct 20 to 30), refitted every Monday on every
+earlier day. Same arrivals for both; Passio as sent (filler included); tables in
+`experiments/routeknower/E35-bench-nov-tables.md`.
+
+| Lead | Passio band B | `deep_safe` band B (change, 95% range over days) | Passio too late | `deep_safe` too late |
+|---|---:|---|---:|---:|
+| under 10 min | 15.4% | 27.9% (+12.5, +11.7 to +13.3) | 36.4% | 17.1% |
+| 10 to 15 min | 12.1% | 16.0% (+3.9, +3.2 to +4.5) | 20.5% | 13.8% |
+| 15 to 20 min | 12.7% | 16.1% (+3.4, +2.6 to +4.2) | 12.8% | 11.3% |
+| 20 to 30 min | 24.2% | 28.2% (+4.0, +3.0 to +4.9) | 9.2% | 8.7% |
+| 30 to 45 min | 15.4% | 12.9% (-2.6, -4.0 to -1.2) | 2.2% | 1.2% |
+
+Against the ship gate (5.4) on these 28 days: rule 1 holds (better in every bin up to 30 minutes, the range above
+zero, on class days too) and rule 2 holds (never too late more often; equal at 20 to 30 minutes). **Rule 3 fails**:
+more than 10% worse than Passio on North, South and Regents Express 10 to 15 minutes ahead and on the Red Line/Arts
+Block and Regents Express 20 to 30 minutes ahead. In each of those the model is far less often too late than Passio
+(South at 10 to 15 minutes: 7% vs 21%), but less often inside the window. Every learned model is worse than Passio 30
+to 45 minutes ahead. A model fitted once on October 12 to November 1 and never refitted stays within about 2 points
+of the weekly refit, so what was learned in October still helps in November, filler and all. So **no candidate
+passes yet**; `deep_safe` is the one to fix (the routes above, 30 to 45 minutes, the flagged slices).
+
+**Earlier looks.** October 12 to 16 (5 days): Passio 22 / 13 / 14 / 26 / 12% within the allowed error; the first
+learned corrections (Colab trees) gained 0.3 to 1.4 points in some bins and lost 1.2 in another (RouteKnower E23c).
+November 1 (RouteKnower E26, test days October 20 to 30, conclusion in `algorithm-test/CONCLUSION.md` of
+github.com/blobberus/straight-bussing-data): band B Passio 18 / 10 / 11 / 21 / 12%, `deep_safe` 27 / 15 / 15 / 26 /
+13%; even fits that see the answers stay under 34%, so better inputs (lateness carried into the next trip, spacing on
+trips with no timetable, time at stops, traffic, bus count changes) come before bigger models, and a language model is
+not worth training for this. The four biggest lateness perpetrators: trips with no timetable (the Downtown Campus
+Connector), buses already more than 10 minutes behind, the Red Line/Arts Block, and the 3 to 7 PM rush.
 
 ### 3.1 Under the 10% rule (October 13, 2026)
 
