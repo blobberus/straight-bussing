@@ -62,6 +62,15 @@ last sighting). A missing row = **no prediction on display** at that lead (none 
 before it starts, or Passio had withdrawn it), which is itself a rider-facing count, not a data gap.
 **Scoring notes** (`experiments/routeknower/E19-*`): at a route's first stop Passio predicts the departure, so
 compare there with epoch + dwell_s; score Passio on rows from 2026-10-10 05:18 CDT on (collector fixes B1-B4).
+**Passio's filler times** (since 2026-10-27 5:38 PM CDT; DC-031): about half of Passio's trip update entries carry no
+prediction of their own but the previous listed stop's time + 2 s (sometimes 3). The collector logs what Passio
+shows, so these rows are in predictions.csv like any other: 54% of the 5-min rows and 64% of the 1-min rows from
+Oct 28 to Nov 29 (4 to 5% before). Nothing in the row marks them; tell them apart with `tools/passio_filler.py`,
+which reclassifies each row from the archived trip updates (release assets `pred-updates-<day>.jsonl.gz`) by the
+app's rule (web `core/eta.js` `markFiller`): `mark` writes a copy with one more column `passio_kind` (filler / head =
+the real time a filler run copies / normal / unknown), `goal` scores Passio as shown, without filler and filler only.
+Score both: "as shown" is what riders saw; "without filler" is Passio's own forecasts, but on fewer arrivals (a real
+time 5 min ahead for 31% of arrivals since Oct 28, 77% before). The app has skipped filler since 2026-11-20.
 
 Attribution (`Tracker._candidates`, same rules as `passio_pred_*` in arrivals.csv since 2026-10-12): this bus's own
 predictions (E01 B1; an update without a vehicle id only when no other bus has that trip id); at a loop stop only
