@@ -250,21 +250,22 @@ few metres and the feed reports every 10 seconds or so).
 ### The drive from the previous stop
 
 Blank when there is no trustworthy previous arrival of the same bus on the same run (first stop seen, previous one
-more than 25 minutes earlier, or the bus was logged on another run in between): **9% of rows**.
+more than 25 minutes earlier, or the bus was logged on another run in between), and on every `gps` row: **17% of
+rows** (10% of the rows that are not `gps`). "In the data so far" below means October 8 to November 29.
 
 | Column | What it means | In the data so far | Example |
 |---|---|---|---|
 | `prev_stop_id` | The stop this bus arrived at just before. Usually the previous stop on the route; stops can be skipped. | | `140013` |
 | `prev_arrival_epoch` | When it arrived there. | | `1791684926` |
-| `dist_prev_m` | Metres driven between the two stops, along the route's streets (divide by 1609 for miles). | median 380 m; 1 in 10 over 1.6 km | `155.8` |
+| `dist_prev_m` | Metres driven between the two stops, along the route's streets (divide by 1609 for miles). | median 380 m; 1 in 12 over 1.6 km | `155.8` |
 | `segment_s` | **Seconds** from arriving at the previous stop to arriving here, including any wait at the previous stop. | median 97 s; middle 80% from 26 s to 7 min | `16` |
-| `speed_mps` | Average driving speed between the two stops, in metres per second, not counting the wait at the previous stop (x 2.237 = mph). Blank if impossibly fast (10% blank). | median 5.0 m/s = **11 mph**; slowest tenth under 5 mph, fastest tenth over 18 mph | `9.74` (22 mph) |
+| `speed_mps` | Average driving speed between the two stops, in metres per second, not counting the wait at the previous stop (x 2.237 = mph). Blank when there is no previous stop, or if impossibly fast (0.5% of the rows that have one). | median 5.0 m/s = **11 mph**; slowest tenth under 5 mph, fastest tenth over 18 mph | `9.74` (22 mph) |
 
 ### At the stop
 
 | Column | What it means | In the data so far | Example |
 |---|---|---|---|
-| `dwell_s` | Seconds the bus stood at this stop. **0 = drove past without stopping.** Blank = unknown (5%). | **61% of visits are 0** (no one waiting or getting off); when a bus does stop, a median 25 s; 5% of visits are a minute or more (layovers, timed stops) | `0` |
+| `dwell_s` | Seconds the bus stood at this stop. **0 = drove past without stopping.** Blank = unknown (13% of rows: every `gps` row, and 5% of the others). | **64% of visits are 0** (no one waiting or getting off); when a bus does stop, a median 25 s; 5% of visits are a minute or more (layovers, timed stops) | `0` |
 
 **For the goal:** Passio's far predictions assume buses never stop (GOAL-AND-METHOD section 4). These dwell times
 are what a better algorithm adds back.
@@ -273,7 +274,7 @@ are what a better algorithm adds back.
 
 | Column | What it means | Example |
 |---|---|---|
-| `passio_pred_epoch` | When the official feed predicted this bus would arrive here, from a prediction made **at least 2 minutes before** it did. Blank if there was none (7% of rows since October 10). | `1791684889` |
+| `passio_pred_epoch` | When the official feed predicted this bus would arrive here, from a prediction made **at least 2 minutes before** it did. Blank if there was none: since October 10, 14% of the rows that are not `gps` (9% until Passio's feed change of October 27, 17% after; see "How the rows were detected" above). Always blank on `gps` rows. | `1791684889` |
 | `passio_pred_lead_s` | How many seconds before the arrival that prediction was made: **always 120 or more, on purpose**. See below. | `153` |
 
 #### Reading the prediction lead (`passio_pred_lead_s`)
@@ -287,29 +288,34 @@ arrived: about the time it takes to walk to a stop, so it is the one a rider pla
 how long before the arrival it was made, so never under 120. Minus 120, it is how old the feed's prediction was at
 the 2-minute mark.
 
-**In the data so far** (rows since the collector fixes of October 10, 5:18 AM; 7,062 rows): half of the leads are
-under **177 seconds** (the feed's prediction was about a minute old at the 2-minute mark); 52% are under 3 minutes;
-**9% are 5 minutes or more**, which means the feed had stopped updating that bus (a feed failure, not a long-range
-forecast).
+**In the data so far** (rows since the collector fixes of October 10, 5:18 AM): until Passio's feed change of
+October 27 (43,141 rows), half of the leads are under **191 seconds** (the feed's prediction was about a minute old
+at the 2-minute mark), 37% are under 3 minutes and **9% are 5 minutes or more**, which means the feed had stopped
+updating that bus (a feed failure, not a long-range forecast). Since October 28 (74,259 rows) the median is 203
+seconds and **24% are 5 minutes or more**.
 
-**"The lead is longer than the drive from the previous stop: did the app miss its chance?"** No. In 72% of rows
-the lead is longer than `segment_s`. That only means the kept prediction was made while the bus was still 2 or more
+**"The lead is longer than the drive from the previous stop: did the app miss its chance?"** No. In 74% of rows
+(83% since October 28) the lead is longer than `segment_s`. That only means the kept prediction was made while the bus was still 2 or more
 stops away. The feed kept updating afterwards; those later, easier predictions are just not stored here, on
 purpose. **What a missed chance looks like:** a blank `passio_pred_epoch`, or a lead well over 3 minutes.
 
-**How good it was** (rows since October 10, leads under 5 minutes):
+**How good it was** (leads under 5 minutes; Oct 10 to 27 = until Passio's feed change of October 27, 5:38 PM;
+the median is how much later than shown the bus came, negative = earlier):
 
-| Lead | Rows | Within 1 minute | Average miss | Bus came later than shown (median) |
-|---|---:|---:|---:|---:|
-| 120 to 129 s (fresh) | 407 | 73% | 52 s | 37 s |
-| 130 to 149 s | 1,048 | 68% | 54 s | 40 s |
-| 150 to 179 s | 1,980 | 59% | 68 s | 47 s |
-| 180 to 239 s | 2,282 | 46% | 89 s | 63 s |
-| 240 to 299 s | 222 | 31% | 175 s | 91 s |
+| Lead | Rows, Oct 10 to 27 | Within 1 minute | Median | Rows, Oct 28 to Nov 29 | Within 1 minute | Median |
+|---|---:|---:|---:|---:|---:|---:|
+| 120 to 129 s (fresh) | 561 | 70% | 37 s later | 241 | 41% | 17 s earlier |
+| 130 to 149 s | 3,568 | 65% | 43 s later | 3,932 | 39% | 20 s earlier |
+| 150 to 179 s | 11,693 | 56% | 50 s later | 15,855 | 37% | 12 s earlier |
+| 180 to 239 s | 21,268 | 44% | 62 s later | 32,155 | 34% | 1 s later |
+| 240 to 299 s | 2,029 | 27% | 92 s later | 4,192 | 35% | 30 s later |
 
-Overall 55% within 1 minute. **The bus came later than shown 88% of the time** (median 51 s later); it came more
-than a minute *earlier* than shown only 3% of the time. Weekends were easier than weekdays: within 1 minute 72%
-(Sat) and 70% (Sun), but 55% (Mon) and 46% (Tue), with the median "later than shown" growing from 32 s to 63 s.
+Until October 27: 49% within 1 minute; **the bus came later than shown 87% of the time** (median 56 s later) and
+more than a minute *earlier* than shown only 5% of the time; weekends were easier than weekdays (61% against 47%
+within 1 minute). Since October 28: 35% within 1 minute (weekends 29%), and the misses go both ways: later than
+shown 49% of the time, more than a minute earlier 38% (an average miss of about 2.7 minutes against 1.5). Riders
+can miss a bus that comes early, so this matters; what changed in the feed is in DC-031. Scores against the goal:
+GOAL-AND-METHOD section 3.
 
 **For the goal:** this column only covers the 2-minute mark. Predictions 1 to 30 minutes ahead are in
 `predictions.csv`.
@@ -318,7 +324,7 @@ than a minute *earlier* than shown only 3% of the time. Weekends were easier tha
 
 | Column | What it means | Example |
 |---|---|---|
-| `source` | How the arrival was detected. **`transition`**: the feed's "next stop" for this bus moved past this stop; the time is when the bus actually passed it (69% of rows so far). **`proximity`**: the bus was seen standing within 40 m of the stop (31%). **`pass`** (new, from October 13, about 5 PM): the feed never named this stop, but the bus's GPS track went past it within 40 m in the route's direction; the time is its closest approach. The replay suggests about 7% of weekday rows and 17% of weekend rows will be `pass`. **`gps`** (from October 17, and October 10 on after the backfill): the feed's "next stop" for this bus was wrong (frozen, ahead, behind), and the GPS track alone shows the bus reached the stop in the route's order; no Passio prediction, previous stop or dwell; `trip_id` blank when the feed had been frozen. **`approach`** (from November 18, DC-030): the feed named this stop as the bus's next stop while the bus drove past it on its own line 40 to 120 m from the stop's map point (South's Logan Center, Regents Express at Regents Park Apartments), and moved on only when the bus was far past; the time is the bus's closest report then, `dwell_s` how long it stood there, with the Passio time and previous stop as on a `transition` row (a week's replay: 134 rows, about 0.6%). All five are real arrivals. | `transition` |
+| `source` | How the arrival was detected (shares of all rows to November 29). **`transition`**: the feed's "next stop" for this bus moved past this stop; the time is when the bus actually passed it (60%). **`proximity`**: the bus was seen standing within 40 m of the stop (23%). **`pass`** (from October 13, about 5 PM, and October 10 on after the backfill): the feed never named this stop, but the bus's GPS track went past it within 40 m in the route's direction; the time is its closest approach (7.6%: 7.5% of weekday rows, 13% of weekend rows). **`gps`** (from October 17, and October 10 on after the backfill): the feed's "next stop" for this bus was wrong (frozen, ahead, behind), and the GPS track alone shows the bus reached the stop in the route's order; no Passio prediction, previous stop or dwell; `trip_id` blank when the feed had been frozen. **`approach`** (from November 18, DC-030): the feed named this stop as the bus's next stop while the bus drove past it on its own line 40 to 120 m from the stop's map point (South's Logan Center, Regents Express at Regents Park Apartments), and moved on only when the bus was far past; the time is the bus's closest report then, `dwell_s` how long it stood there, with the Passio time and previous stop as on a `transition` row (944 rows, 0.6%). `gps` rows are 8.5%. All five are real arrivals. | `transition` |
 
 ## `predictions.csv`: what Passio showed 1 to 30 minutes ahead
 
@@ -505,7 +511,7 @@ On **Saturday, October 10, 2026 at 9:15:42 PM**, bus **4315** on the **East** ro
 Apts** (the route's 10th stop, on South Hyde Park Boulevard). It had come from S. Hyde Park Blvd/55th Street,
 **156 metres** back, in **16 seconds**, averaging about **22 mph**. It **did not stop**. The official feed, 153
 seconds earlier, had predicted 9:14:49 PM, so the bus came **53 seconds later than predicted**: within 1 minute,
-but outside the 10% rule at that lead (12 to 15 seconds) and, like 88% of rows, later than shown. Detected by the
+but outside the 10% rule at that lead (12 to 15 seconds) and, like 87% of rows before October 28, later than shown. Detected by the
 bus passing the stop (`transition`).
 
 ## Good to know
@@ -518,8 +524,8 @@ bus passing the stop (`transition`).
   midnight to 4:30 AM, even while night routes are scheduled). Not bad data.
 - **Known quirks in the earliest rows** (before October 10, 2026): the same visit now and then appears twice a few
   minutes apart, and a few percent of "previous stop" links skip stops. `docs/DATA.md` ("Known defects").
-- **Rows before October 13, about 5 PM, have no `pass` rows**: stops Passio skipped are simply missing there (see
-  "Is every station and line collected?").
+- **October 8 and 9 have no `pass`, `gps` or `approach` rows** (no GPS was kept then, so they could not be rebuilt):
+  stops Passio skipped are simply missing there (see "Is every station and line collected?").
 - **Unofficial data**, collected by an unofficial student project from the public feed, not from the University.
   For official service information call 773.702.8181.
 
