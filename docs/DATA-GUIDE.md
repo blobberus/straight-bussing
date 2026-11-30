@@ -106,6 +106,32 @@ Kimbark Garage and 61st & Kimbark (Apostolic and Apostolic/Drexel); both have ro
 **Buses and trips:** **24 buses** so far (21 on a normal weekday, 6 on a weekend day; bus 4319 first appeared on
 October 28) and 440 trip numbers.
 
+**How the rows were detected** (the `source` column, explained below) and how that changed over time:
+
+| Week of | Rows | `transition` | `proximity` | `pass` | `gps` | `approach` | Rows (not `gps`) with a Passio time |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Oct 5 | 8,654 | 67.3% | 28.0% | 2.7% | 1.7% | 0.4% | 93% |
+| Oct 12 | 21,686 | 58.8% | 25.1% | 7.4% | 8.0% | 0.6% | 92% |
+| Oct 19 | 21,657 | 60.3% | 21.1% | 8.1% | 9.9% | 0.6% | 91% |
+| Oct 26 | 22,003 | 57.9% | 23.1% | 8.7% | 9.7% | 0.6% | 86% |
+| Nov 2 | 21,695 | 57.9% | 22.3% | 8.7% | 10.6% | 0.6% | 84% |
+| Nov 9 | 21,913 | 58.9% | 24.0% | 8.0% | 8.5% | 0.6% | 83% |
+| Nov 16 | 23,061 | 61.3% | 23.8% | 6.8% | 7.6% | 0.5% | 83% |
+| Nov 23 | 16,282 | 64.4% | 20.1% | 7.2% | 7.3% | 0.9% | 82% |
+| **All** | **156,951** | **60.2%** | **23.2%** | **7.6%** | **8.5%** | **0.6%** | **86%** |
+
+- **`pass`** rows (stops Passio never named) started on October 13 and **`gps`** rows (buses whose Passio entry was
+  frozen) on October 17; both were then rebuilt from the kept GPS for October 10 on (DC-002, DC-003). **`approach`**
+  rows started on November 18 and were rebuilt for October 10 on the same day (DC-030). October 8 and 9 have none
+  of the three (no GPS was kept then), which is why that first week looks different. On weekends `pass` rows are a
+  larger share (13%, against 7.5% on weekdays) because Passio skips the night lines' stops nobody requested.
+- **Fewer rows have a Passio time since October 28** (91 to 93% a week before, 82 to 86% after; 96 to 98% on weekend
+  days before, 71 to 75% after). This is Passio's side, not the collector: on Tuesday, October 27 at 5:38 PM Passio
+  changed its feed. Since then the times it sends for a bus's own trip start with the next lap's first stop, and the
+  stops just ahead of the bus are listed under the next trip or left out, so often no time was shown for the stop the
+  bus reached. Many of the times it does send are now just the time of the stop before plus 2 seconds, not forecasts
+  of their own. Details: DC-031 in `docs/DATA-COLLECTION-LOG.md` and `docs/PASSIO-FEED-ISSUES.md`.
+
 **But not every visit was logged.** Checked against the buses' raw GPS tracks on Monday, October 12 (a bus "drove
 past a stop" when its track came within 40 m of it, moving the route's direction):
 
