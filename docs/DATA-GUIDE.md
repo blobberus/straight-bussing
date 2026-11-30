@@ -334,38 +334,66 @@ rules: GOAL-AND-METHOD section 2).
 
 | Column | What it means | In the data so far |
 |---|---|---|
-| `epoch` ... `stop_index` | The arrival, exactly as in the arrivals file (to find its row: same `vehicle_id` and `stop_id`, `epoch` within a few seconds). | 4,152 arrivals have at least one row: 98% of those logged since Oct 12, 12:20 PM |
+| `epoch` ... `stop_index` | The arrival, exactly as in the arrivals file (to find its row: same `vehicle_id` and `stop_id`, `epoch` within a few seconds). | 120,153 arrivals have at least one row (Oct 12, 12:20 PM to Nov 29): 86% of the arrivals logged since then that are not `gps` (92% until Passio's feed change of Oct 27, 83% after) |
 | `lead_target_s` | How far ahead this row looks, in seconds: 60, 120, 180, 300, 600, 900, 1200 or 1800. | |
 | `pred_epoch` | The time the feed was showing at that moment (its newest prediction then). | |
 | `pred_made_epoch` | When the feed made that prediction. | |
-| `pred_lead_s` | How long before the arrival it was made. Never under `lead_target_s`; the difference is how old the prediction already was. | at every lead, the shown prediction was a median **67 s old** (the feed refreshes about once a minute) |
+| `pred_lead_s` | How long before the arrival it was made. Never under `lead_target_s`; the difference is how old the prediction already was. | at every lead, the shown prediction was a median **72 s old** (the feed refreshes about once a minute) |
 | `pred_minus_actual_s` | **Predicted minus real arrival time, in seconds. The number the goal judges.** Positive = the prediction was too late (the bus came early: riders can miss it). Negative = the bus came later than shown (riders wait). | mostly negative: see the table below |
 | `pred_seen_epoch` | When our collector first saw that prediction. The feed sometimes changes a predicted time without updating its timestamp; a prediction counts from when it actually appeared. Blank on the first 312 rows (Oct 12 before about 1 PM). | |
 
-**How far ahead the feed shows anything at all** (share of arrivals with a row at that lead): 1 min 87% · 2 min
-85% · 3 min 84% · 5 min 81% · 10 min 76% · 15 min 71% · 20 min 60% · **30 min 21%**. The feed predicts the
-bus's current trip and its next one, never two ahead, so 30 minutes ahead it usually has nothing yet. **A missing
-row is information:** nothing was on display then.
+**How far ahead the feed shows anything at all** (share of the arrivals that are not `gps` with a row at that lead):
 
-**What the errors look like** (huge errors set aside as GOAL-AND-METHOD 1.3 defines; median error, and the range
-of the middle 80%):
+| | 1 min | 2 min | 3 min | 5 min | 10 min | 15 min | 20 min | 30 min |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Oct 12 to 27 | 89% | 88% | 86% | 83% | 77% | 71% | 59% | **18%** |
+| Oct 28 to Nov 29 | 71% | 70% | 69% | 68% | 64% | 58% | 47% | **15%** |
+
+The feed predicts the bus's current trip and its next one, never two ahead, so 30 minutes ahead it usually has
+nothing yet. **A missing row is information:** nothing was on display then. The drop since October 28 is Passio's
+feed change of October 27 (see "How the rows were detected" above).
+
+**Many rows since October 27 are Passio's filler, not forecasts.** Since that feed change about half of Passio's
+times are just the time of the stop before plus 2 seconds. The collector logs what Passio showed, so these are in
+the file like any other row (October 28 to November 29: 64% of the 1-minute rows and 54% of the 5-minute rows; 4 to
+5% before), and nothing in the row marks them. `tools/passio_filler.py mark` adds a column that tells them apart
+(`docs/DATA.md`, DC-031). The app has skipped them since November 20.
+
+**What the errors look like** (as shown to riders, filler included; huge errors set aside as GOAL-AND-METHOD 1.3
+defines; median error, and the range of the middle 80%). Until Passio's feed change (October 12, 12:20 PM to
+October 27, 5:38 PM):
 
 | Lead | Rows | Median error | Middle 80% of errors | Bus later than shown | Huge errors set aside |
 |---|---:|---:|---|---:|---:|
-| 1 min | 3,671 | 41 s later | 102 s later to 3 s early | 88% | 1% |
-| 2 min | 3,603 | 58 s later | 150 s later to on time | 90% | 1% |
-| 5 min | 3,416 | 1.9 min later | 5 min later to 12 s later | 91% | 2% |
-| 10 min | 3,222 | 2.9 min later | 7 min later to on time | 90% | 5% |
-| 15 min | 3,012 | 3.0 min later | 7.7 min later to on time | 90% | 11% |
-| 20 min | 2,543 | 3.4 min later | 8.4 min later to on time | 90% | 18% |
-| 30 min | 902 | 6.4 min later | 12 min later to 2 min later | 97% | 33% |
+| 1 min | 39,436 | 41 s later | 106 s later to 6 s early | 87% | 1% |
+| 2 min | 38,800 | 58 s later | 154 s later to 7 s early | 88% | 1% |
+| 5 min | 36,712 | 1.8 min later | 4.9 min later to 3 s early | 89% | 2% |
+| 10 min | 34,163 | 3.0 min later | 7.1 min later to 11 s early | 89% | 6% |
+| 15 min | 31,599 | 3.4 min later | 7.9 min later to 7 s early | 89% | 13% |
+| 20 min | 25,968 | 3.6 min later | 8.5 min later to on time | 90% | 21% |
+| 30 min | 8,066 | 7.3 min later | 13 min later to 1.8 min later | 97% | 28% |
 
-The same error by line, 10 minutes ahead: North shows times closest to reality (median 30 s later), Friend
-Center/Metra 1.5 min, East 2.5 min, 53rd Street Express 2.9 min; Red Line/Arts Block is furthest off (4.9 min
-later), with Regents Express (5.8 min, few rows).
+Since then (October 28 to November 29) the near times miss both ways:
+
+| Lead | Rows | Median error | Middle 80% of errors | Bus later than shown | Huge errors set aside |
+|---|---:|---:|---|---:|---:|
+| 1 min | 63,595 | 9 s early | 124 s later to 6.8 min early | 46% | 4% |
+| 2 min | 62,837 | 6 s later | 159 s later to 6.4 min early | 52% | 4% |
+| 5 min | 60,569 | 1.0 min later | 4.6 min later to 5.2 min early | 64% | 6% |
+| 10 min | 57,269 | 2.0 min later | 7.0 min later to 3.2 min early | 73% | 11% |
+| 15 min | 52,020 | 2.6 min later | 7.7 min later to 1.4 min early | 81% | 19% |
+| 20 min | 41,672 | 2.9 min later | 8.0 min later to 40 s early | 85% | 26% |
+| 30 min | 13,657 | 6.0 min later | 12.7 min later to 1.2 min later | 95% | 43% |
+
+The same error by line, 10 minutes ahead (median, filler included). Until October 27: South shows times closest to
+reality (20 s later), North 1.4 min, Friend Center/Metra 1.7 min, East 2.4 min, 53rd Street Express 3.4 min; Red
+Line/Arts Block is furthest off (5.1 min later). Since October 28: Central (10 s later), East (20 s) and 53rd Street
+Express (40 s) are closest, the Downtown Campus Connector's buses come 1.4 min *earlier* than shown, and Red
+Line/Arts Block is still furthest off (5.5 min later). Scores against the goal: GOAL-AND-METHOD section 3.
 
 **What the huge errors 15 to 30 minutes ahead are** (we looked, as asked): almost all are buses that came **much
-later** than shown (of 1,065 set aside at 15 to 30 minutes, 24 were early). Two causes:
+later** than shown (of 11,700 set aside at 15 to 30 minutes until October 27, 513 were early; since then 613 of
+26,407). Two causes, found in the first days:
 1. **The bus left the end of its line or the garage 10 to 25 minutes after the printed departure** Passio
    assumed (driver breaks; most often Apostolic/Drexel at Drexel Garage, the Red Line, the Downtown Campus
    Connector). Real, and riders saw it.
@@ -373,7 +401,7 @@ later** than shown (of 1,065 set aside at 15 to 30 minutes, 24 were early). Two 
    but under another trip number, and the row was matched to the visit a lap later. Since 2026-10-16 the
    collector never pairs a prediction about the bus's previous visit with the next lap, and Oct 12 to 15 were
    rebuilt (558 rows removed, DC-011 in docs/DATA-COLLECTION-LOG.md), so these rows are gone; the far misses left
-   are what Passio really showed. The numbers in this section are from before that rebuild.
+   are what Passio really showed.
 
 **Checking a row against the goal in a spreadsheet** (the 10 minute shrink):
 `=ABS(pred_minus_actual_s) <= IF(lead_target_s >= 1800, 180, IF(lead_target_s >= 1200, 120, 60))`. The old 10% rule:
