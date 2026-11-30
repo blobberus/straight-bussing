@@ -78,11 +78,33 @@ like normal weekends. Monday, November 30 was still running when these numbers w
 and is not counted.
 
 **Lines:** 14 of the 15 lines in the official timetable have rows. The 15th, "Move In Charter", has no trips
-scheduled this term. Rows per line: Apostolic/Drexel 1,791 · 53rd Street Express 1,662 · Downtown Campus Connector
-1,530 · Midway Metra 1,487 · Red Line/Arts Block 1,378 · Friend Center/Metra 1,340 · East 1,102 · Central 965 ·
-Apostolic 937 · Drexel 653 · North 502 · South 426 · Regents Express 75 · South Loop Shuttle 28.
+scheduled this term.
 
-**Stations:** all **91** stations in the timetable have rows (23 buses, 419 trip numbers so far).
+| Line | Rows | Share | A normal weekday (median) | Stations with rows |
+|---|---:|---:|---:|---:|
+| Apostolic/Drexel | 22,422 | 14.3% | 620 | 12 |
+| Red Line/Arts Block | 19,618 | 12.5% | 568 | 11 |
+| Downtown Campus Connector | 18,213 | 11.6% | 518 | 14 |
+| Midway Metra | 15,358 | 9.8% | 441 | 15 |
+| 53rd Street Express | 14,708 | 9.4% | 428 | 16 |
+| Central | 12,019 | 7.7% | 200 | 14 |
+| Friend Center/Metra | 11,807 | 7.5% | 340 | 12 |
+| East | 10,736 | 6.8% | 184 | 13 |
+| South | 9,453 | 6.0% | 178 | 16 |
+| Apostolic | 8,887 | 5.7% | 248 | 10 |
+| Drexel | 6,356 | 4.0% | 190 | 7 |
+| North | 5,571 | 3.5% | 100 | 7 |
+| Regents Express | 1,388 | 0.9% | 44 | 7 |
+| South Loop Shuttle | 415 | 0.3% | 29 (Fridays only) | 5 |
+
+Central, East, North and South also run every evening of the weekend, so their weekday medians are only part of
+their rows.
+
+**Stations:** all **93** stations in the timetable have rows. The timetable had 91 until October 25, when it added
+Kimbark Garage and 61st & Kimbark (Apostolic and Apostolic/Drexel); both have rows from October 26.
+
+**Buses and trips:** **24 buses** so far (21 on a normal weekday, 6 on a weekend day; bus 4319 first appeared on
+October 28) and 440 trip numbers.
 
 **But not every visit was logged.** Checked against the buses' raw GPS tracks on Monday, October 12 (a bus "drove
 past a stop" when its track came within 40 m of it, moving the route's direction):
