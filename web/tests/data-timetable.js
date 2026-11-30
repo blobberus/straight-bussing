@@ -1,7 +1,7 @@
 import { test, eq, ok } from './lib.js';
 import { createStore } from '../js/core/store.js';
 import { loadStatic, STATIC_FILES } from '../js/data/static.js';
-import { cleanTimetable, loadTimetable, timetableNow, _setTimetable } from '../js/data/timetable.js';
+import { cleanTimetable, loadTimetable, timetableNow, _setTimetable, watchTimetable, TIMETABLE_VIEWS } from '../js/data/timetable.js';
 import { res, stubFetch } from './data-helpers.js';
 
 // Directions' "Leave at" (owner 2026-11-09): the timetable loads only when a start time is chosen
@@ -64,4 +64,31 @@ test('timetable: the real file loads and is small', async () => {
   const c = cleanTimetable(await r.json());
   ok(c && c.routes['4346'] && c.routes['4346'].length >= 1, 'the 53rd Street Express is in it');
   eq(Object.keys(c.routes).length >= 10, true, 'most routes have trips');
+});
+
+// 2026-11-20: Scheduled station times (core/eta.js scheduledAt) read store.timetable, loaded when a route or stop page opens
+test('timetable: watchTimetable loads it when a route or stop page opens, never at boot, retries on the next page', async () => {
+  eq(TIMETABLE_VIEWS, ['route', 'stop']);
+  const st = createStore({ view: 'nearby', routeId: null, stopId: null, busId: null, timetable: null });
+  st.set({ view: 'bus', busId: 'v1' });
+  await new Promise((r) => setTimeout(r, 0));
+  let calls = 0, answer = null;
+  const stop = watchTimetable(st, { load: async () => { calls++; return answer; } });
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  await tick();
+  eq(calls, 0, 'not on Current trip (boot) nor the bus menu');
+  st.set({ view: 'route', routeId: '1075' });
+  await tick(); await tick();
+  eq([calls, st.get().timetable], [1, null], 'asked once; failed');
+  st.set({ feedTs: 5 });
+  await tick(); await tick();
+  eq(calls, 1, 'not again for the same page');
+  answer = { v: 1 };
+  st.set({ view: 'stop', stopId: '8612' });
+  await tick(); await tick();
+  eq([calls, st.get().timetable], [2, { v: 1 }], 'another page: tried again, stored');
+  st.set({ view: 'route', routeId: '1076' });
+  await tick(); await tick();
+  eq(calls, 2, 'loaded: no more requests');
+  stop();
 });

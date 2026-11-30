@@ -19,6 +19,7 @@ import { menuBusKey, menuSync } from "./core/busmenu.js";
 import { createMap } from "./map/map.js";
 import { loadStatic } from "./data/static.js";
 import { startLive } from "./data/live.js";
+import { watchTimetable } from "./data/timetable.js";
 import { createSheet } from "./ui/sheet.js";
 import { initRouter, navigate, back, getView, activeTab, canGoBack, TABS, depth, currentParams } from "./ui/router.js";
 import { registerAction, bindActions, setHTMLKeepFocus } from "./ui/actions.js";
@@ -550,6 +551,7 @@ async function boot() {
 
   // data first: stops, routes and the live feed load while the view modules download (slow 4G: next bus ~3 s sooner)
   loadStatic(store).catch((e) => { console.error("static data", e); toast("Couldn't load stops and routes. Check your connection."); });
+  watchTimetable(store);   // the timetable (Scheduled station times) loads when a route or stop page first opens, never at boot
   if (DEMO) {   // simulated buses only: the live feed is never fetched in a demo session
     import("./ui/demo.js").then((m) => { live = m.startDemo(store, startLive); }).catch(reportError);   // + action demo:info (the pill)
   } else live = startLive(store, { intervalMs: 10000, keepAlive: () => !!notifier?.background?.() });   // bus alerts: also in a background tab

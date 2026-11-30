@@ -2,7 +2,7 @@
  * Directions' trip start time in the real app (owner 2026-11-09: "when deciding a destination, the user should have an
  * optional trip start time ... based on the scheduled arrival time (this should have a larger disclaimer ...)"). e2e.js
  * registers these in its shared session: the control under the fields, the wheels in the Settings-style sheet, the
- * timetable fetched only then (never at boot), the disclaimer over the plan, no Start for a plan for later, one tap back
+ * timetable fetched by then (never at boot: e2e.js boot), the disclaimer over the plan, no Start for a plan for later, one tap back
  * to Leave now.
  */
 
@@ -19,7 +19,7 @@ export function tripStartE2E(h) {
   const key = (el, k) => el.dispatchEvent(new (h.W().KeyboardEvent)("keydown", { key: k, bubbles: true, cancelable: true }));
 
   test("trip start time: Leave now under the fields; a later time plans from the timetable under the disclaimer; one tap back", async () => {
-    ok(!fetchedTimetable(), "the timetable is not loaded at boot (first paint never waits for it)");
+    // not at boot: e2e.js "boot" checks it (a route or stop page opened earlier in this session has loaded it since, 2026-11-20)
     tab("nearby");
     click($("#searchBar"), "search circle");
     await waitFor(() => state().view === "directions" && $("#content .v-dirbox") || null, "Directions");

@@ -101,6 +101,7 @@ test("boot: Current trip says no trip is selected (no nearby buses, owner 2026-1
   ok(!txt(content()).includes("Use my location") && !$('#content [data-region="nearby-results"] [data-action="stop:open"]'), "no location prompt and no nearby rows without a trip");
   eq(W.document.documentElement.dataset.text, "default", "text-size class set in the first frames (ui/frame.js), default browser text");
   ok(parseFloat(W.document.getElementById("app").style.getPropertyValue("--v-peek")) > 40, "collapsed height measured from the header after boot");
+  ok(!W.performance.getEntriesByType("resource").some((e) => /\/data\/timetable\.json/.test(e.name)) && !state().timetable, "the timetable is not loaded at boot (first paint never waits for it)");
 });
 
 /** Blurred surfaces now (glass spec 12.1, 16): visible elements with a backdrop-filter, and the share of the screen they cover. */
@@ -276,6 +277,7 @@ test("stop view: arrivals, directions buttons, back returns to Nearby", async ()
   click(row, "arrival row");
   await waitFor(() => state().view === "stop" && title() === stopName(id), "stop view");
   await waitFor(() => $("#content .row.arr"), "arrival rows on the stop");
+  await waitFor(() => state().timetable || null, "the timetable loads once a stop page opens (Scheduled station times, data/timetable.js watchTimetable)");
   ok($('#content [data-action="dir:to-stop"]'), "Directions to here");
   ok(/Updated/.test(txt(content())), "freshness footer");
   ok(!$("#back").hidden, "Back visible in a sub view");

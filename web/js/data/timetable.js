@@ -1,10 +1,11 @@
 /**
  * @module data/timetable
  * The published timetable (data/timetable.json, tools/build_gtfs.py build_timetable) for planning a trip at a chosen
- * start time (Directions' "Leave at", owner 2026-11-09). Loaded lazily: only when the rider opens the start time
- * picker or plans at a chosen time, never at boot, so first paint never waits for it (ship checklist 3). One request
- * at a time; a failed load resolves null and the next call tries again. The service worker precaches the file, so it
- * also works offline once the app has been installed.
+ * start time (Directions' "Leave at", owner 2026-11-09) and for the "Scheduled" station times of a route with no
+ * reporting bus (core/eta.js scheduledAt, 2026-11-20: store.timetable, watchTimetable). Loaded lazily: only when the
+ * rider opens the start time picker, plans at a chosen time or opens a route or stop page, never at boot, so first
+ * paint never waits for it (ship checklist 3). One request at a time; a failed load resolves null and the next call
+ * tries again. The service worker precaches the file, so it also works offline once the app has been installed.
  *
  * Shape after cleanTimetable (bad entries dropped, never throws):
  *   {v:1, generated, feed:{start, end}, services:{sid:{days:"1111100", start, end}}, dates:{iso:{sid:1|2}},
@@ -85,6 +86,30 @@ export function loadTimetable(opts = {}) {
 
 /** The timetable if it has loaded, else null (no request). */
 export const timetableNow = () => cached;
+
+/** The views whose station times can be Scheduled (core/eta.js scheduledAt; the bus menu always has its bus: never). */
+export const TIMETABLE_VIEWS = Object.freeze(["route", "stop"]);
+
+/**
+ * Put the timetable in store.timetable the first time one of TIMETABLE_VIEWS opens (never at boot). A failed load is
+ * tried again when another such page opens.
+ * @param {{get():object, set(p:object):void, subscribe(fn:(s:object)=>void):()=>void}} store
+ * @param {{load?:() => Promise<object|null>}} [opts] load: tests
+ * @returns {() => void} unsubscribe
+ */
+export function watchTimetable(store, opts = {}) {
+  const load = opts.load || (() => loadTimetable());
+  let asked = "";
+  const check = (s) => {
+    if (!s || s.timetable || !TIMETABLE_VIEWS.includes(s.view)) return;
+    const key = [s.view, s.routeId, s.stopId].join("|");
+    if (key === asked) return;
+    asked = key;
+    Promise.resolve().then(load).then((tt) => { if (tt && !store.get().timetable) store.set({ timetable: tt }); }).catch(() => {});
+  };
+  check(store.get());
+  return store.subscribe(check);
+}
 
 /** Tests: forget the loaded copy (or put one in place). */
 export function _setTimetable(v = null) { cached = v; pending = null; }

@@ -247,6 +247,7 @@ Lead already landed: new state fields (state.js), `core/visibility.js`, `core/cu
 ### New state (state.js)
 ```js
 service: {}                 // data/service.json, {} when missing (static)
+timetable: null             // data/timetable.json (cleaned), loaded lazily when a route or stop page first opens (data/timetable.js watchTimetable; Scheduled station times, 2026-11-20)
 landmarks: []               // data/landmarks.json map labels [{name, lat, lon, tier, kind, osm}], [] when missing (static, 2026-10-13)
 routeOrder: [rid]           // persisted. Map draw priority, first = drawn on top. May be partial/empty.
 customRoutes: [{id, name, rids:[rid], highlight:[rid]}]   // persisted. My Routes sets.

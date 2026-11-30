@@ -89,6 +89,7 @@ export function initialState() {
     routes: {}, stops: {}, shapes: {},
     routeStops: {}, stopRoutes: {}, addresses: {},
     service: {},                                               // data/service.json (schedule summary), {} if missing
+    timetable: null,                                           // data/timetable.json (cleaned), loaded lazily: Scheduled station times (data/timetable.js watchTimetable)
     landmarks: [],                                             // data/landmarks.json: map labels [{name, lat, lon, tier, kind, osm}]
     staticLoaded: false,
     // live (data/live.js fills every 10 s)

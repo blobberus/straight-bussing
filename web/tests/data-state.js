@@ -6,7 +6,7 @@ import { tick } from './data-helpers.js';
 
 const CONTRACT_KEYS = ['routes', 'stops', 'shapes', 'routeStops', 'stopRoutes', 'addresses', 'staticLoaded',
   'buses', 'trips', 'alerts', 'away', 'busNums', 'feedTs', 'lastOk', 'failed', 'liveLoaded',
-  'user', 'locState', 'locErr', 'hiddenRoutes', 'theme', 'service', 'landmarks',
+  'user', 'locState', 'locErr', 'hiddenRoutes', 'theme', 'service', 'timetable', 'landmarks',
   'routeOrder', 'customRoutes', 'activeCustom', 'prevHidden', 'favStops', 'notify', 'usage', 'journey', 'timeView',
   'view', 'prevView', 'stopId', 'routeId', 'routeFilter', 'busId', 'busMenu', 'freq'];
 
