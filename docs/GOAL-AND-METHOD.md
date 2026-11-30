@@ -248,14 +248,29 @@ A version that fails keeps Passio's time in the app. No exceptions near a deadli
 | **Nov 5 to 12 (4 weeks)** | Ship evaluation against section 5.4. Model freeze Nov 12. |
 | **Fri Nov 20** | Ship whatever passed, before Thanksgiving Break (Nov 23 to 27). Keep collecting and improving afterwards. |
 
-### 5.6 What still limits us
+### 5.6 What still limits us (November 30, 2026)
 
-- **Days, not rows.** We have 1.2 days of Passio's 1-30 minute predictions and 6 days of arrivals. Most of the
-  spread between methods is day-to-day; nothing can be decided before about 10 test days.
-- **Short leads vs the detector.** Arrival times are good to about 10 seconds, so the 6 to 18 second windows at 1
-  to 3 minutes ahead are at the limit of what we can even measure (hence the floor proposal, 1.4).
-- **Buses Passio files wrongly or freezes** are still partly missing from the arrivals (about 12% of the stops
-  buses drive past were not logged on Monday, most of them on the Red Line). The raw GPS is archived, so those days
-  can be re-processed once a GPS-only matcher exists.
-- **Weather and special weeks**: rain has been rare so far; Thanksgiving Break and finals week are their own
-  periods and will only be seen once.
+- **Enough days for a test, not for a year.** We now have 49 service days of Passio's predictions (October 12 to
+  November 29: 40 class days and the 9 days of Thanksgiving Break) and 53 days of arrivals (from October 8; clean
+  from October 10). That is enough for the 10-test-day rule. But it is all one autumn quarter on one timetable: no
+  finals week, no winter break, no winter-quarter timetable, no snow yet (Midway reported measurable rain on about
+  14 of the 49 days).
+- **Passio changed while we measured it.** From the evening of October 27 Passio fills many of its stop times with
+  "the stop before plus 2 seconds" (DC-031). Under 10 minutes its "too late" share went from 11% to 35% (section
+  3.0). A model trained on October learns the old Passio, and the bar a model has to beat moved too (open decision
+  3 in 1.4). Days before and after October 27 are scored apart.
+- **The inputs cap accuracy, not the size of the model.** Even fits that see the answers stay under 34% inside the
+  window (E26). What is missing: lateness carried into the bus's next trip, minutes until that trip's printed
+  departure, spacing on trips with no timetable (the Downtown Campus Connector), time standing at stops, today's
+  traffic.
+- **Every flagged line is a slice.** `data/labeled/flags/flagged_lines.csv` lists the lines, stops, hours and buses
+  with odd transitions, large misses or display problems (137 flags on November 30). A candidate that loses on a
+  flagged slice is not shipped (5.3). On November 11 the best candidate lost on 45 of 67 slices with enough samples.
+- **Some arrivals are still missing.** The GPS sweep (October 17) and the closest-approach rule (November 17, DC-030)
+  bring the logged share to about 91 to 95% of the stops buses drive past. Still missing: buses Passio files under
+  another route (about 0.5 to 7 bus-hours a weekday; not refiled, owner's decision of November 17).
+- **Timetables change.** The published timetable file in use runs October 31 to December 1
+  (`data/ground_truth/gtfs_versions.csv`). The winter quarter (from January 4) will likely bring new trips, and a
+  changed trip starts its learned history again (RouteKnower section 4).
+- **Short leads vs the detector.** Arrival times are good to about 10 seconds and the app shows whole minutes, so
+  under 10 minutes the 1-minute allowance is the finest that can be checked (1.4, decision 2).
