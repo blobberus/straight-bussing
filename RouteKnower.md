@@ -336,7 +336,7 @@ A failed gate keeps the current source for that output; logged as "not yet". No 
 | E06 | M2 Passio bias + M5 previous-bus + M13 fleet index | T1 | adopt if significant at T1, re-check at T2 |
 | E07 | M11 headway / wait model | T1 | calibration of P(next bus in N min) |
 | E08 | M7 dwell model (incl. rain) | T1 | adopt if Q5 MAE improves |
-| E09 | **Ship evaluation**: M3/M4/M5/M10/M13/M14 on 4+ weeks, full §6 protocol, gate §6.6 | T2 | ship candidate RK-1 or "not yet" |
+| E09 | **Ship evaluation**: M3/M4/M5/M10/M13/M14 on 4+ weeks, full §6 protocol, gate §6.6 | T2 | ship candidate RK-1 or "not yet": **not yet** (done as the data repo bench: step 13 on 2026-11-11, `deep_safe` lost on 45 of 67 flagged slices; E35 on 2026-11-30, rule 3 fails on four routes) |
 | E10 | M6 kNN analog | T2 | adopt if it beats E09's winner |
 | E11 | M12 conformal vs log-normal intervals | T2 | pick the interval method |
 | E12 | M8 Kalman on real raw polls | E03 + 2 weeks | short-lead ETA gain? |
@@ -355,6 +355,8 @@ A failed gate keeps the current source for that output; logged as "not yet". No 
 | E32b | Refresh E32 every week or two until Dec 1 (tables file section 8; needs headless Edge, so not in the data repo's weekly refresh): do the 3 high flags hold, and do the Nov 6+ rates settle with more days | data to Dec 1 | display_flags.csv refreshed (flags to `resolved` or kept), then `tools/flag_lines.py` |
 | E32c | Score each KNOWN GAP fix on the replay before the owner decides: implement it on a branch, rerun replay.py + measure.py on Oct 10 to the newest day, report ghost times, false hides, risky legs and churn per line against today, and update the gap case with `make_fixtures.py --expect` | owner's pick of fixes | DONE 2026-11-11 for the owner's answers 1, 3, 5, 6, 7 (E32 row; tables file section 9; `compare.py`, `replay.py --web`); still open: 2 (GONE before a trip start), the off-line service runs (offroute_loop, offroute_fcm times), sliding times (parked_rolling, parked_now) |
 | E32d | Port `web/tests/data-display.js` to the Kit (replay `display_episodes.json` through `LiveState.applying`, compare with the web's stored answers) so iOS display rules are held to the same episodes | none (CI only) | `DisplayEpisodesTests` in StraightBussingKit; ios.yml green |
+| E35 | The bench on November, out of sample: test Nov 2 to 29 (28 days), refit weekly and frozen on Oct 12 to Nov 1; standings of Passio and the timetable by period from the daily summary | 4+ weeks after E26 | **done 2026-11-30** (section 11) |
+| E36 | **Shadow test 1** (proposal, GOAL-AND-METHOD 5.5): freeze ONE candidate (model, settings, training days Oct 12 to Nov 29, nothing chosen on later days), score it every day Nov 30 to Dec 11 (12 days) like E35, never shown to riders; reading period and finals as their own slices; every flagged slice | owner's OK on the proposal; decisions GOAL-AND-METHOD 1.4 items 3 and 4 | gate check (§6.6) on unseen days; then shadow test 2 on the winter timetable Jan 4 to 22 |
 
 ## 8. Timeline to ship before December
 
@@ -368,6 +370,14 @@ Dates are targets; the gates in §6.6 decide. Calendar dates from the 2026-27 Co
 | Nov 13 to Nov 20 | **Integrate + QA** | Deploy RK-1 via §9 if it passed; QA on a real iPhone; **ship by Fri Nov 20**. Thanksgiving Break (Mon-Fri Nov 23-27) has light, irregular service: a quiet week to watch the release, not to launch into. |
 | Nov 30 to Dec 12 | **Post-ship** | Weekly monitoring (§6.7). Reading period Dec 5-7 and finals Dec 8-11 are their own regimes; winter break starts Dec 12 (Winter Quarter begins Jan 4). |
 | Winter quarter on | **Sharpen** | T3 experiments (E13, E14, snow in E16); recalibrate at the quarter boundary; keep collecting toward T4. |
+
+**Outcome (checked 2026-11-30).** Collect + clean: done, and collection goes on. First models: not E05 to E08 one by one
+but the data repo's bench (E26, 2026-11-01: boosted trees and small networks on every situation at once). Select: no
+RK-1 by Nov 12 (bench step 13: `deep_safe` lost on 45 of 67 flagged slices). Integrate + QA: nothing deployed (on
+Nov 20 the website got the filler rule instead: Passio's filler times shown as estimates, DC-031). Rerun on November
+(E35): still no candidate through the gate. The next plan (shadow tests Nov 30 to Dec 11 and Jan 4 to 22, a gate
+decision Jan 25 to 29, shipping from Feb 1 at the earliest) is a **proposal** in `docs/GOAL-AND-METHOD.md` 5.5 for
+the owner to approve; E36 is its first step.
 
 ## 9. Deploying a winning model (not built yet)
 
