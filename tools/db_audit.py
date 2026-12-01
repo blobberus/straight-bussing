@@ -81,7 +81,9 @@ KNOWN = {"days:gap:2026-10-28": "DC-021: Passio's vehicle feed timed out 7:31 to
          "days:line:2026-11-13:South": "DC-028: no South-labeled bus until 10:15 PM; bus 4324 drove South's loop "
                                        "under the Downtown Campus Connector label 4:10 to 9:50 PM",
          "days:line:2026-11-13:Regents Express": "DC-028: no bus of the line (or driving its loop) in the feed all "
-                                                 "evening; no operator alert"}
+                                                 "evening; no operator alert",
+         "days:line:2026-11-17:South": "DC-029: bus 4322 drove South's loop most of the evening under the "
+                                       "Apostolic/Drexel label (rows kept under Passio's label)"}
 MIRROR_LAG_S = 2 * 3600                # the public copy syncs about every 30 min: the newest hours may lag
 
 
