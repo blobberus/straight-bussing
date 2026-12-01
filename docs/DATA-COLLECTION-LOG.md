@@ -250,7 +250,10 @@ but no longer by the data gap check.
   commit takes the workaround path for the first time (DC-028, a commit with main's files and the old tag's `.github/`):
   **watch**. The first run on newer code is `46544893071` (6:24 PM, on `4a16f809`, with items 8 to 10's changes; its
   pre-flight self-test passed on main's code), ending about 7:35 PM: its "collector-ok" line says whether GitHub took the
-  move.
+  move. Result (lead, 8:25 PM): GitHub took it, `collector-ok: 8e1fa773 -> 4a16f809` by the plain push (the tag move
+  sent `3a031db0`'s and `ba1ccbd6`'s workflow changes and was not refused, because main had not moved past the run's
+  commit); the next run (`46550411009`, on `137f62c2`) moved it to main again. The workaround path itself is still
+  untried: it only runs when main moves past a run's commit during the run after a workflow change.
 - Collector tests (`collector-tests.yml`): green on every push since Nov 18 (Nov 20 `0acfb3a0`; today's, the last on
   `ec4cea09`; several cancelled by a newer push).
 - Site: every daily Pages deploy succeeded except Mon Nov 23 ("Fetching artifact metadata failed", GitHub's side; the
