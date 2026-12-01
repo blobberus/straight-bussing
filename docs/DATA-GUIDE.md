@@ -495,11 +495,13 @@ missing. The first rows of October 14 have `first_seen` = when collection began,
 ## The training table: `eta-<day>.csv.gz`
 
 On the main repo's Releases page ("Prediction data archive", one release per month), one file per finished day
-(about 6 MB zipped for a weekday; open with any unzip tool, or directly in Python or R). **One row = one minute, one
-bus, and one stop that bus later reached within the next 45 minutes.** So one arrival appears up to 45 times, once
-for each minute before it: exactly what is needed to learn "how good is a prediction 6, 10 or 30 minutes ahead".
-October 10 and 11 have the timetable predictors only; the feed's prediction log starts October 12 (from 12:20 PM
-that day).
+(about 9 MB zipped for a weekday and 1 MB for a weekend day; open with any unzip tool, or directly in Python or R).
+**One row = one minute, one bus, and one stop that bus later reached within the next 45 minutes.** So one arrival
+appears up to 45 times, once for each minute before it: exactly what is needed to learn "how good is a prediction
+6, 10 or 30 minutes ahead". So far 51 days, October 10 to November 29 (290 MB zipped in all). October 10 and 11
+have the timetable predictors only; the feed's prediction log starts October 12 (from 12:20 PM that day). Since
+October 27 the `passio_*` columns hold what Passio showed, filler included (DC-031); `tools/passio_filler.py mark`
+tells the filler apart here too.
 
 | Column | What it means |
 |---|---|
@@ -525,7 +527,9 @@ that day).
 One row per day, predictor (`passio`, `timetable`, `timetable_delay`), lead range (the goal ranges 0-10, 10-15, 15-20, 20-30, 30-45; under 10 minutes the goal counts each arrival once, at
 about 5 minutes ahead, so always showing "1 minute" cannot pass; 0-6 and 6-10 are extra detail
 only), route (or `ALL`) and segment (`all`, `current_trip`, `next_trip`). Each arrival counts **once** per
-lead range.
+lead range. So far 51 days, October 10 to November 29 (13,447 rows); Passio is scored on 49 of them, from October
+12. Since October 27 Passio's rows score what the feed sent, filler included (DC-031); GOAL-AND-METHOD section 3
+also scores Passio with the filler set apart.
 
 | Column | What it means |
 |---|---|
