@@ -233,7 +233,7 @@ struct CurrentTripView: View {
                 }
             }
             if guide {
-                Text("Leave times use a walking estimate (80 m a minute) and live bus times. Allow extra time.")
+                Text("Leave times use a walking estimate (80 m a minute) and the bus times shown. Allow extra time.")
                     .font(.caption).foregroundStyle(Palette.text2)
             }
         }
@@ -262,12 +262,12 @@ struct CurrentTripView: View {
         }
     }
 
-    /// The next visible arrival per served stop, soonest first (top 6), from the per-poll arrival index.
-    var soonest: [(stop: String, a: Arrival)] {
-        let hidden = Set(model.hidden), now = model.now
-        var all: [(stop: String, a: Arrival)] = []
-        for (sid, list) in model.arrivalIndex where !(model.staticData.stopRoutes[sid] ?? []).isEmpty {
-            if let a = list.first(where: { $0.t > now - 30 && !hidden.contains($0.rid) }) { all.append((stop: sid, a: a)) }
+    /// The next visible time per served stop, soonest first (top 6; web nearby-cards.js soonest): live, else the est. of a
+    /// bus of a visible route (`AppModel.nearbyRows`; Passio's filler never live).
+    var soonest: [(stop: String, a: StationTimes.StationTime)] {
+        var all: [(stop: String, a: StationTimes.StationTime)] = []
+        for (sid, rids) in model.staticData.stopRoutes where !rids.isEmpty {
+            if let a = model.nearbyRows(at: sid).first { all.append((stop: sid, a: a)) }
         }
         return Array(all.sorted { $0.a.t < $1.a.t || ($0.a.t == $1.a.t && $0.stop < $1.stop) }.prefix(6))
     }
@@ -316,7 +316,7 @@ struct StopCard: View {
 
     var body: some View {
         let walkM = guide ? TripInfo.stopWalkMin(stop.d) : nil
-        let all = model.arrivals(at: stop.id)
+        let all = model.nearbyRows(at: stop.id)   // live and est. times (web nearbyRows; Passio's filler never live)
         let list = pick(all, walkM)
         Card {
             Button { model.push(.stop(stop.id)) } label: {
@@ -348,11 +348,12 @@ struct StopCard: View {
             } else {
                 ForEach(list, id: \.self) { a in
                     Divider()
-                    if let w = walkM {
+                    // a row that shows no minutes (an estimate past 10 min) gets no leave time either (web guidedRow)
+                    if let w = walkM, !StationTimes.noMinutes(a, now: model.now) {
                         let c = TripInfo.catchNote(a.t, walkMin: w, now: model.now)
-                        ArrivalButton(a: a, sub: c.text, miss: c.kind == .miss, aria: c.aria)
+                        ArrivalButton(row: a, sub: c.text, miss: c.kind == .miss, aria: c.aria)
                     } else {
-                        ArrivalButton(a: a)
+                        ArrivalButton(row: a)
                     }
                 }
             }
@@ -361,10 +362,10 @@ struct StopCard: View {
 
     /// The first `max`, plus one more when none of those can be caught on foot (nearby.js pickArrivals). The hero
     /// card keeps its 3 rows (it must fit the half detent): its last row becomes the first bus you can still catch.
-    func pick(_ all: [Arrival], _ walkM: Double?) -> [Arrival] {
+    func pick(_ all: [StationTimes.StationTime], _ walkM: Double?) -> [StationTimes.StationTime] {
         var list = Array(all.prefix(max))
         guard let w = walkM, !list.isEmpty, all.count > max else { return list }
-        func miss(_ a: Arrival) -> Bool { TripInfo.catchNote(a.t, walkMin: w, now: model.now).kind == .miss }
+        func miss(_ a: StationTimes.StationTime) -> Bool { TripInfo.catchNote(a.t, walkMin: w, now: model.now).kind == .miss }
         guard list.allSatisfy(miss) else { return list }
         if hero {
             if let next = all[max...].first(where: { !miss($0) }) { list[list.count - 1] = next }
@@ -375,26 +376,27 @@ struct StopCard: View {
     }
 }
 
-/// "Arriving soon" row: stop name, route, ETA.
+/// "Arriving soon" row: stop name, route, its time (live, or "~5 min" with "est. · Red Line" under the stop's name; web
+/// nearby.js soonHTML).
 struct SoonRow: View {
     @Environment(AppModel.self) private var model
     let stopName: String
-    let a: Arrival
+    let a: StationTimes.StationTime
     var body: some View {
-        let m = Swift.max(0, TimeFmt.minsUntil(a.t, from: model.now))
-        let num = BusNumbers.arrivalName(a, numbers: model.busNumbers)   // "Bus 2" on a line with several buses (owner 2026-11-06)
+        let num = BusNumbers.arrivalName(a.arrival, numbers: model.busNumbers)   // "Bus 2" on a line with several buses (owner 2026-11-06)
+        let sub = RowText.subText(long: model.route(a.rid)?.long ?? "", tag: StationTimes.kindTag(a, now: model.now), num: num)
         HStack(spacing: 10) {
             RouteChip(route: model.route(a.rid), rid: a.rid)
             VStack(alignment: .leading, spacing: 1) {
                 Text(stopName).font(.subheadline.weight(.medium)).foregroundStyle(Palette.text).lineLimit(2)   // wrap, never cut a stop name
-                Text((model.route(a.rid)?.long ?? "") + (num.isEmpty ? "" : " · " + num)).font(.caption).foregroundStyle(Palette.text2).lineLimit(1)
+                Text(sub).font(.caption).foregroundStyle(Palette.text2).lineLimit(1)
             }
             Spacer()
-            EtaText(t: a.t, now: model.now, stale: model.isStale)
+            StationEtaText(row: a, now: model.now, stale: model.isStale)
         }
         .frame(minHeight: 48).contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Route \(model.shortName(a.rid))\(num.isEmpty ? "" : ", " + num + ",") at \(stopName), \(m < 1 ? "arriving now" : "in \(m) minutes")\(model.isStale ? ", estimate" : "")")
+        .accessibilityLabel("Route \(model.shortName(a.rid))\(num.isEmpty ? "" : ", " + num + ",") at \(stopName), \(RowText.whenSay(a, now: model.now, stale: model.isStale))")
     }
 }
 
@@ -422,11 +424,10 @@ struct FavoritesCard: View {
 
     func row(_ id: String) -> some View {
         let name = model.staticData.stops[id]?.name ?? id
-        let a = model.liveLoaded ? model.arrivals(at: id).first : nil
+        let a = model.liveLoaded ? model.nearbyRows(at: id).first : nil   // live, else est. (web nearbyRows; Passio's filler never live)
         let unknown = model.liveOutage || model.silentService
-        let m = a.map { Swift.max(0, TimeFmt.minsUntil($0.t, from: model.now)) } ?? 0
-        let num = a.map { BusNumbers.arrivalName($0, numbers: model.busNumbers) } ?? ""   // "Bus 2" (owner 2026-11-06)
-        let label = a.map { "Favorite \(name): route \(model.shortName($0.rid))\(num.isEmpty ? "" : ", " + num + ",") \(m < 1 ? "arriving now" : "in \(m) minutes")\(model.isStale ? ", estimate" : "")" }
+        let num = a.map { BusNumbers.arrivalName($0.arrival, numbers: model.busNumbers) } ?? ""   // "Bus 2" (owner 2026-11-06)
+        let label = a.map { "Favorite \(name): route \(model.shortName($0.rid))\(num.isEmpty ? "" : ", " + num + ",") \(RowText.whenSay($0, now: model.now, stale: model.isStale))" }
             ?? "Favorite \(name): \(unknown ? "live times unavailable" : model.liveLoaded ? "no upcoming arrivals" : "loading")"
         return Button { model.push(.stop(id)) } label: {
             HStack(spacing: 10) {
@@ -434,10 +435,13 @@ struct FavoritesCard: View {
                 else { FavoriteStar().frame(width: 24).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(.subheadline.weight(.medium)).foregroundStyle(Palette.text).lineLimit(1)
-                    if let a { Text((model.route(a.rid)?.long ?? "") + (num.isEmpty ? "" : " · " + num)).font(.caption).foregroundStyle(Palette.text2).lineLimit(1) }
+                    if let a {
+                        Text(RowText.subText(long: model.route(a.rid)?.long ?? "", tag: StationTimes.kindTag(a, now: model.now), num: num))
+                            .font(.caption).foregroundStyle(Palette.text2).lineLimit(1)
+                    }
                 }
                 Spacer()
-                if let a { EtaText(t: a.t, now: model.now, stale: model.isStale) }
+                if let a { StationEtaText(row: a, now: model.now, stale: model.isStale) }
                 else { Text(unknown ? "No live times" : model.liveLoaded ? "No buses soon" : "").font(.caption).foregroundStyle(Palette.text2) }
             }
             .frame(minHeight: 48).contentShape(Rectangle())
