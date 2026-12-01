@@ -38,6 +38,83 @@ Impact says which rows are wrong or missing and whether old rows can be repaired
 
 ## Errors
 
+### DC-032 Checkup 2026-11-30: healthy through Thanksgiving Break; the data repo's sync chain (the outside watchdog) stopped 5 days on a run GitHub left queued (fixed; the collect chain guarded too); a parked bus raised a false alarm, two backstops in lockstep left 98 s, break days went unchecked (all fixed); the timetable does not expire on Dec 1
+Owner (2026-11-30): "Run a data collection check and revise goal files accordingly along with data breakdown." This
+entry is the checkup of both repositories from Tue Nov 17 11:40 PM (DC-029) to Mon Nov 30 about 6 PM: thirteen days,
+the first holiday period in the data (Thanksgiving Break, Sat Nov 21 to Sun Nov 29 in `data/calendar.json`). Times are
+Chicago (CST). Each day is compared with the same weekday on the four weeks before it that are not break or holiday
+days (from Oct 19), per line too; Mon Nov 30 up to 5 PM (the newest merged rows). Stop lists come from the timetable in
+use (`708be9d370e2`, rebuilt with `build_gtfs.py --zip`), raw polls from the archive (Nov 18 to 29). Passio's filler
+times and the drop in arrivals with a Passio time since Oct 27 are DC-031's (just below); this entry only cites them.
+Scripts and downloads stayed off the repo (job folder).
+
+**1. Collector: healthy, no gap that lost a row.**
+- Runs: all 404 collect runs that started from Tue 11:40 PM and have finished succeeded: 351 logged (299 started by
+  the chain or an idle run, 52 by the cron backstop), 42 were idle runs (32 started by the chain, 10 backstops that
+  found no bus), 10 backstops stood down next to a collect run that had just started 114 to 141 s before (rule 5,
+  DC-027 item 9a: Sat Nov 21 twice, Sun Nov 22, Mon Nov 23, Thu Nov 26 three times, Fri Nov 27, Sat Nov 28, Sun Nov
+  29), and one backstop parked 82 min ran 26 s (Mon 3:14 AM; GitHub has no log for it). The
+  pre-flight self-test passed in every run on main's code. 4 failed feed reads in all (2 each in the Sun Nov 22 10:42
+  PM and Tue Nov 24 11:52 PM runs, of 420 polls), 0 processing errors, 0 failed alert polls; one push was beaten by
+  another run and merged again on top of it (Sat 3:15 PM, normal). One dispatch failed once (HTTP 500, Wed
+  Nov 25 10:10 AM) and went through on the next try.
+- `monitor.py status` HEALTHY at 5:40 PM Monday: coverage 100% of the 24 h since Sunday 5:40 PM (collecting 93%, idle
+  with no bus 7%), 19 buses reporting, newest arrival 4:59 PM. `monitor.py holes --days 14` (397 logging runs, 43 idle
+  since Nov 16 5:42 PM): one hole between two logging runs, Sat Nov 28 4:26:01 to 4:27:40 PM (98 s, item 9), and 22
+  hand-overs next to an idle run (23 to 57 s, no bus running).
+- `collector-health` issue #1: Wed Nov 18 4:01 AM it added South's Nov 17 (DC-029 item 5), closed itself Fri Nov 20
+  4:38 AM; reopened Wed Nov 25 2:55 AM for "Buses were in the feed for 420 polls but the run logged no arrival" (a bus
+  parked at a stop, item 10), closed itself 4:56 AM. Nothing else in 13 days. The data repo's watchdog issue stayed
+  closed (but its chain ran only every 5 to 13 h from Nov 25, item 7).
+- `python tools/flag_lines.py --check` ok (137 flags, 0 problems). The high flags' lines (South, Regents Express,
+  Downtown Campus Connector, North, the late-time lines) are complete in item 4 except where the operator cut service.
+
+**2. DC-028's hold had its first real test, and bridged a 61-minute queue.** Wed Nov 25 the 7:07 AM run
+(`45620428919`) dispatched its successor at 7:48 AM (`45627267853`); GitHub accepted it and gave it a job only at
+8:49 AM. At 65 min the older run found no other collect run running (`hold on: no other collect run is running yet`),
+kept logging past its 70 min and let go at 8:51 AM, two minutes after the new run's job started (`hold off: run
+45627267853 has been running for 1 min`): logger 103 min, 619 polls, 592 rows, `held 33 min past the 70`. No gap,
+the 7 to 9 AM rush included. The only hold in the 404 runs.
+
+**3. Database: the whole-database audit is clean.** `python tools/db_audit.py --mirror <data repo clone>` (data branch
+at 5:01 PM Monday, public copy synced 4:51 PM): **0 errors**, 1 warning (South's Tue Nov 17, explained by DC-029 item 5
+and now in the audit's known list, `aae40270`), 10 known notes; 159,579 arrivals over 54 service days (Oct 8 to Nov
+30) and 678,722 prediction rows; the archive complete for all 51 days Oct 10 to Nov 29 (every asset kind); the public
+copy's 556 files hold 159,402 rows (the rest came with the 5:01 PM merge). 0 duplicates, 0 rows missing ids, 0 time
+fields off.
+
+| Day | Arrivals | Same weekday (median of 4) | Lines / buses | Passio time | Note |
+|---|---|---|---|---|---|
+| Tue Nov 17 | 4,286 | 4,039 | 13 / 21 | 82% | South 28 (DC-029) |
+| Wed Nov 18 | 4,469 | 4,129 | 13 / 21 | 84% | |
+| Thu Nov 19 | 4,538 | 3,978 | 13 / 22 | 82% | the most of any day so far |
+| Fri Nov 20 | 4,076 | 3,992 | 14 / 21 | 86% | NightRide every 30 min (alert) |
+| Sat Nov 21 | 951 | 936 | 6 / 9 | 79% | break begins |
+| Sun Nov 22 | 756 | 827 | 4 / 4 | 87% | |
+| Mon Nov 23 | 4,535 | 3,962 | 13 / 21 | 83% | full weekday service on a break day |
+| Tue Nov 24 | 4,306 | 4,164 | 13 / 22 | 79% | |
+| Wed Nov 25 | 4,466 | 4,208 | 13 / 21 | 81% | |
+| Thu Nov 26 | 732 | 4,289 | 4 / 5 | 85% | Thanksgiving: the night lines only (item 5) |
+| Fri Nov 27 | 770 | 4,043 | 5 / 6 | 84% | the same, plus South Loop Shuttle late |
+| Sat Nov 28 | 727 | 936 | 5 / 5 | 85% | one bus a line, from 4:30 PM |
+| Sun Nov 29 | 746 | 827 | 4 / 5 | 82% | |
+| Mon Nov 30 (4 AM to 5 PM) | 2,628 | 2,451 | 13 / 20 | 86% | classes again |
+
+- The busy weekdays are partly more service (Apostolic/Drexel ran 5 buses where it usually runs 4: 1.23 times its
+  median; Midway Metra 1.14; the Downtown Campus Connector 1.13) and partly DC-030's `approach` rows (South 112,
+  Regents Express 41 in the window). "Passio time" is the share of non-`gps` arrivals with Passio's prediction:
+  79 to 87%, against 91 to 93% a week before Oct 27 (DC-031: Passio's change of Oct 27 5:38 PM).
+- alerts.csv: "The North route will be running every 30 minutes" Tue to Thu Nov 17 to 19 evenings (no route named);
+  the Connector's Michigan/Randolph stop moved to Columbus/Randolph for street closures Fri Nov 20 11:41 AM to midnight;
+  "All evening NightRide routes will be running every 30 minutes" Fri Nov 20, Mon Nov 23 to Fri Nov 27 and Mon Nov 30;
+  53rd Street Express every 30 min all day Tue Nov 24 and Mon Nov 30 (first arrival 8:12 AM Monday, usually about 6:55;
+  Monday's filed under 38732, Passio's own id for the line, which the app maps, DC-009); Thanksgiving's in item 5. The standing "UGo Bus Route Assistance" alert (773-573-7201) all along.
+- `arrivals.csv` is 34.3 MB of the 40 MB that rotates it to `archive/`; at about 0.95 MB a class weekday it rotates
+  around Dec 8 to 10 (finals week). The rotation works: `predictions.csv` rotated the same way on Nov 20 5:36 AM (its second time,
+  `archive/predictions-20261120-0536.csv`, 40.0 MB), and every reader takes `archive/arrivals-*.csv` too (the collect
+  run's seed, health.py, db_audit.py, the data repo's sync.py, which skips any other header; test_merge's rotation
+  test). Look at the first collect run after it.
+
 ### DC-031 Passio fills about half its trip update times with the previous stop's time + 2 s since Oct 27, 5:38 PM (Passio's side; app fixed 2026-11-20); the same change left the stop just ahead out of many updates, so fewer arrivals have a Passio time (not a collector error)
 
 Owner (2026-11-20): "The upcoming arrivals seem to be broken when looking at individual routes ... Shouldn't each
