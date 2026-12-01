@@ -106,6 +106,10 @@ html[data-text="ax"] :is(.row, .v-row) + :is(.row, .v-row)::before { left: var(-
 .eta.now .num { font: var(--t-row-title); color: var(--live); }
 .eta.clock .num { font: var(--t-row-title); }
 .eta.stale .num, .eta.now.stale .num { color: var(--label-2); }
+/* station times (core/eta.js, 2026-11-20; ui/components.js stationEta): est. "~5 min", Scheduled "6:01 PM" and an estimate past
+   10 min in words ("3 stops away") are not live: the secondary label color, and the row says which in words (kindTag) */
+.eta.est .num, .eta.sched .num, .eta.far .num { color: var(--label-2); }
+.eta.far .num { font: var(--t-row-detail); }
 .eta.hero .num { font: var(--t-eta-hero); }
 .eta.hero .unit { font: var(--t-row-title); color: var(--label-2); }
 .eta.hero.now .num { font: var(--t-hero-title); }

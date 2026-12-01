@@ -334,5 +334,25 @@ export function timeWords(row, now, stale) {
   return { text: `${stale ? "~" : ""}${m} min`, tag: "", say: `in ${stale ? "about " : ""}${m} min`, now: false, far: false };
 }
 
+/**
+ * A station's list of times (stop page, Nearby; 2026-11-30): an estimate past EST_MAX_MIN ("3 stops away", "Not live")
+ * stays only for a route with no sooner time in the list, so a line with four buses shows its next bus and at most one
+ * "stops away" row, never four. Order kept; rows without a far estimate are untouched. iOS Kit StationTimes.list.
+ * @param {Array<{rid:string, t:number, kind?:string, away?:number}>} rows sorted by t (stationTimes, plus Scheduled rows)
+ * @param {number} now unix seconds
+ * @returns {Array<object>} a new array
+ */
+export function stationList(rows, now) {
+  const seen = new Set(), out = [];
+  for (const r of rows || []) {
+    if (!r) continue;
+    const far = r.kind === "est" && minsUntil(r.t, now) > EST_MAX_MIN;
+    if (far && seen.has(String(r.rid))) continue;
+    seen.add(String(r.rid));
+    out.push(r);
+  }
+  return out;
+}
+
 /** Tests: forget the memos. */
 export function _resetEta() { memo = new WeakMap(); ttMemo = null; }

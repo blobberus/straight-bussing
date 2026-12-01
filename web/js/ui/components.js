@@ -11,6 +11,7 @@ import { minsUntil, nowS, clock } from "../core/time.js";
 import { svg } from "./icons.js";
 import { staleLevel } from "../core/arrivals.js";
 import { arrivalBusName } from "../core/busnum.js";
+import { timeWords, ETA_WORDS } from "../core/eta.js";
 
 /** Official service phone (display form). */
 export const OFFICIAL_PHONE = "773.702.8181";
@@ -140,6 +141,60 @@ export function etaBlock(unixS, opts = {}) {
 }
 
 /**
+ * The time slot of a station time (core/eta.js kinds, owner 2026-11-20: a time at every station). live: etaBlock ("3
+ * min", "Now", "~3 min" while the feed is stale, a clock time an hour or more out); est: "~5 min" (at least 1, never
+ * "Now"); an est past EST_MAX_MIN: its words ("3 stops away"); sched: the clock time ("6:01 PM"). est / far / sched use
+ * the secondary label color and their row says the kind in words (kindTag), never by color alone (ship checklist 2).
+ * @param {{t:number, kind?:'live'|'est'|'sched', away?:number}|null} row
+ * @param {{stale?:boolean, now?:number}} [opts]
+ * @returns {string} trusted HTML ('' for an est past EST_MAX_MIN without `away`)
+ */
+export function stationEta(row, opts = {}) {
+  const n = typeof opts.now === "number" ? opts.now : nowS();
+  const kind = row && (row.kind === "est" || row.kind === "sched") ? row.kind : "live";
+  if (kind === "live") return etaBlock(row && row.t, { stale: !!opts.stale, now: n });
+  const w = timeWords(row, n, !!opts.stale);
+  if (!w) return "";
+  if (w.far) return `<span class="eta far"><span class="num">${esc(w.text)}</span></span>`;
+  if (kind === "sched") return `<span class="eta clock sched"><span class="num">${esc(w.text)}</span></span>`;
+  return `<span class="eta est"><span class="num">${esc(w.text.replace(/ min$/, ""))}</span> <span class="unit">min</span></span>`;
+}
+
+/**
+ * The kind of a station time in words, for a row's secondary line: '' (live: the row shows its Live label), "est.",
+ * "Not live" (an est past EST_MAX_MIN), "Scheduled".
+ * @param {{t:number, kind?:string, away?:number}|null} row
+ * @param {number} now
+ * @returns {string}
+ */
+export function kindTag(row, now) {
+  if (!row || (row.kind !== "est" && row.kind !== "sched")) return "";
+  const w = timeWords(row, now);
+  return w ? w.tag : ETA_WORDS.est;
+}
+
+/**
+ * A station time for screen readers, as a row says it: "arrives in 4 minutes" / "arriving now" (live), "arrives in
+ * about 5 minutes, estimated", "3 stops away, not live", "a bus is heading here, not live", "scheduled 6:01 PM, not
+ * live".
+ * @param {{t:number, kind?:string, away?:number}|null} row
+ * @param {number} now
+ * @returns {string}
+ */
+export function stationWhen(row, now) {
+  if (!row) return "";
+  const w = row.kind === "est" || row.kind === "sched" ? timeWords(row, now) : null;
+  if (row.kind === "sched" && w) return w.say;
+  if (row.kind === "est" && w) {
+    if (w.far) return Number(row.away) > 0 ? w.say : `a bus is heading here, ${ETA_WORDS.notLiveSay}`;
+    const m = Math.max(1, minsUntil(row.t, now));
+    return `arrives in about ${m} minute${m === 1 ? "" : "s"}, ${ETA_WORDS.estSay}`;
+  }
+  const m = minsUntil(row.t, now);
+  return m < 1 ? "arriving now" : `arrives in ${m} minute${m === 1 ? "" : "s"}`;
+}
+
+/**
  * Live-status label for arrivals at a given feed stale level.
  * @param {''|'late'|'old'|'err'} level
  * @returns {{html:string, text:string}}
@@ -164,11 +219,15 @@ export function liveDotHTML(level) {
 /**
  * One arrival row: route chip, route name, live label (+ which bus), ETA.
  * Screen readers get a single sentence, e.g. "Route 6, Campus North, arrives in 4 minutes, live".
+ * Station times (core/eta.js, 2026-11-20): a row of kind 'est' or 'sched' (stationTimes, scheduledAt) shows its kind in
+ * place of the Live label ("est. · Bus 2", "Not live", "Scheduled") and its time through stationEta; said "arrives in
+ * about 5 minutes, estimated" / "3 stops away, not live" / "scheduled 6:01 PM, not live".
  * Which bus (owner 2026-11-06): on a line with 2 or more buses the map badge's number, "Live · Bus 2" (with walking
  * guidance "Live · Bus 2, leave in 3 min, est."), also spoken: "Route 6, Campus North, Bus 2, arrives in 4 minutes,
  * live". One bus on the line: the fleet label as before ("Live · Bus 1647"; the guidance replaces it). An arrival not
  * tied to a numbered bus of its line names none (core/busnum.js arrivalBusName).
- * @param {{rid:string, t:number, bus?:string, tripId?:string, vehicleId?:string}} a  from core/arrivals.arrivalsFor
+ * @param {{rid:string, t:number, bus?:string, tripId?:string, vehicleId?:string, kind?:'live'|'est'|'sched', away?:number}} a
+ *   from core/arrivals.arrivalsFor or core/eta.js stationTimes
  * @param {Object} state store state (routes, lastOk, failed, feedTs, buses, busNums)
  * @param {{action?:string, now?:number, sub?:string}} [opts] action -> render as a button with data-action/data-id(rid)/data-trip
  * @returns {string}
@@ -180,16 +239,16 @@ export function arrivalRow(a, state, opts = {}) {
   const r = (st.routes && st.routes[a.rid]) || {};
   const short = routeName(a.rid, st.routes);
   const long = r.long || short;
-  const m = minsUntil(a.t, n);
-  const lbl = liveLabel(level);
-  const when = m < 1 ? "arriving now" : `arrives in ${m} minute${m === 1 ? "" : "s"}`;
-  const num = arrivalBusName(st, a);   // "Bus 2" on a line with several buses, else ''
-  const label = `Route ${short}, ${long}, ${num ? num + ", " : ""}${when}, ${lbl.text}`;
+  const lbl = liveLabel(level), live = a.kind !== "est" && a.kind !== "sched";
+  const when = stationWhen(a, n);
+  const num = a.kind === "sched" ? "" : arrivalBusName(st, a);   // "Bus 2" on a line with several buses, else ''
+  const label = `Route ${short}, ${long}, ${num ? num + ", " : ""}${when}${live ? ", " + lbl.text : ""}`;
   const sub = opts.sub ? String(opts.sub) : "";
   const extra = num ? " · " + esc(num + (sub ? ", " + sub.charAt(0).toLowerCase() + sub.slice(1) : ""))
     : sub ? " · " + esc(sub) : a.bus ? " · Bus " + esc(a.bus) : "";
+  const src = live ? lbl.html : `<span class="v-est">${esc(kindTag(a, n))}</span>`;   // est. / Not live / Scheduled in the Live label's place
   const vis = `${routeChip(a.rid, st.routes)}<span class="grow"><span class="prim">${esc(long)}</span>`
-    + `<span class="sec">${lbl.html}${extra}</span></span>${etaBlock(a.t, { stale: !!level, now: n })}`;
+    + `<span class="sec">${src}${extra}</span></span>${stationEta(a, { stale: !!level, now: n })}`;
   if (opts.action) {
     return `<button type="button" class="row arr" data-action="${esc(opts.action)}" data-id="${esc(a.rid)}" data-trip="${esc(a.tripId || "")}" aria-label="${esc(label)}">${vis}</button>`;
   }

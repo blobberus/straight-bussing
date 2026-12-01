@@ -245,6 +245,7 @@ html[data-text="ax"] .v-oarr { margin-left: 0; flex-basis: 100%; }
 .v-steplive { display: flex; align-items: center; }
 .v-clock { font-variant-numeric: tabular-nums; }
 .v-estnote { margin: var(--s-3) var(--inset-content); }
+.v-schednote { margin: var(--s-2) var(--inset-content) var(--s-3); }   /* a stop with only Scheduled times: no bus confirms them (stop.js SCHED_ONLY_NOTE) */
 
 @media (prefers-reduced-motion: reduce) {
   .v-dialog[open] { animation: none; }

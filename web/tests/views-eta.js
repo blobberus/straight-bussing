@@ -1,0 +1,110 @@
+// Station times on the stop page and the shared rows (views.test.html; owner 2026-11-20: "Shouldn't each station have a
+// predicted arrival time when viewing it?"): live Passio times (never its filler), est. from a bus of the route, and
+// the timetable's Scheduled time for a route scheduled now that no bus gives a time at the stop. Each kind is shown in
+// words in the row (never color alone), explained under the list and said to screen readers.
+import { test, eq, ok } from "./lib.js";
+import { renderStop, stopRows, metaStop, SCHED_ONLY_NOTE } from "../js/ui/views/stop.js";
+import { stationEta, kindTag, stationWhen, arrivalRow } from "../js/ui/components.js";
+import { markFiller, ETA_NOTES, _resetEta } from "../js/core/eta.js";
+import { clock } from "../js/core/time.js";
+import { fixture, NOW } from "./views-fixtures.js";
+import { serviceFixture } from "./route-fixtures.js";
+
+const ride = (rid, a, b) => (rid === "R1" ? { "S1>S2": 3, "S2>S3": 4 }[`${a}>${b}`] ?? null : null);
+/** The fixture with each trip update naming its bus (as Passio's feeds do) and Passio's filler on R1 after Main & 1st. */
+const base = (over = {}) => {
+  const f = fixture({ view: "stop", stopId: "S2", ...over });
+  f.trips = f.trips.map((t) => ({ ...t, vehicle: { id: { t1: "v1", t2: "v2", t3: "v3", t4: "v4" }[t.trip.trip_id], label: t.vehicle.label } }));
+  f.trips = f.trips.map((t) => (t.trip.trip_id === "t1" ? markFiller({ ...t, stop_time_update: [
+    { stop_id: "S1", arrival: { time: NOW + 120 } }, { stop_id: "S2", arrival: { time: NOW + 122 } }, { stop_id: "S3", arrival: { time: NOW + 124 } }] }) : t));
+  return f;
+};
+/** R1 scheduled now (Fri 2:00 AM: Thursday night's service) with a timetable; no R1 bus reports. */
+const sched = (over = {}) => {
+  const svc = serviceFixture();
+  svc.routes.R1 = svc.routes.N;
+  const timetable = { v: 1, feed: { start: "2027-01-01", end: "2027-02-01" }, services: { S: { days: "1111111", start: "2026-01-01", end: "2027-12-31" } }, dates: {},
+    routes: { R1: [{ stops: ["S1", "S2", "S3"], t: [0, 120, 300], starts: { S: [7500, 9300] } }] } };
+  const f = base({ stopId: "S1", service: svc, timetable, ...over });
+  f.buses = f.buses.filter((b) => b.trip.route_id !== "R1");
+  f.trips = f.trips.filter((t) => t.trip.route_id !== "R1");
+  return { f, mid: NOW - 2 * 3600 };
+};
+const rows = (h) => {
+  const d = document.createElement("div");
+  d.innerHTML = h;
+  return [...d.querySelectorAll(".v-arrivals .row.arr")].map((r) => ({ eta: r.querySelector(".eta")?.textContent.replace(/\s+/g, " ").trim(), sec: r.querySelector(".sec")?.textContent || "", cls: r.querySelector(".eta")?.className || "", label: r.getAttribute("aria-label") }));
+};
+const text = (h, sel) => { const d = document.createElement("div"); d.innerHTML = h; return [...d.querySelectorAll(sel)].map((e) => e.textContent); };
+
+test("stop eta: Passio's filler is never a live time; the bus's own estimate takes its place, marked est.", () => {
+  _resetEta();
+  const s = base();
+  eq(stopRows(s, "S2", NOW, { ride }).map((r) => [r.rid, r.kind, r.t - NOW]), [["R2", "live", 240], ["R1", "est", 300]]);
+  const r = rows(renderStop(s, NOW, { ride }));
+  eq(r.map((x) => x.eta), ["4 min", "~5 min"]);
+  ok(/Live/.test(r[0].sec) && !/est\./.test(r[0].sec), "the live row keeps its Live label");
+  ok(r[1].sec.startsWith("est.") && !/Live/.test(r[1].sec), "the est. row says est. in the Live label's place: " + r[1].sec);
+  ok(r[1].cls.includes("est") && !r[0].cls.includes("est"), "its time in the est. style");
+  eq(r[1].label, "Route R1, Red Line, arrives in about 5 minutes, estimated");
+  eq(text(renderStop(s, NOW, { ride }), ".v-etanote"), [ETA_NOTES.est], "the mark is explained under the list");
+  _resetEta();
+  eq(stopRows(s, "S2", NOW).map((r) => r.rid), ["R2"], "no ride data: nothing invented (the filler stays hidden)");
+});
+
+test("stop eta: a route scheduled now that no bus gives a time here shows the timetable's next time, marked Scheduled", () => {
+  _resetEta();
+  const { f, mid } = sched();
+  const r = rows(renderStop(f, NOW, { ride }));
+  eq(r.map((x) => x.eta), [clock(mid + 7500), "6 min"], "Scheduled 2:05 AM, then R3's live time (400 s), by time");
+  ok(r[0].sec.startsWith("Scheduled") && r[0].cls.includes("sched"), r[0].sec);
+  eq(r[0].label, `Route R1, Red Line, scheduled ${clock(mid + 7500)}, not live`);
+  const h = renderStop(f, NOW, { ride });
+  eq(text(h, ".v-etanote"), [ETA_NOTES.sched]);
+  eq(text(h, ".v-schednote"), [], "a live time is there too: no only-scheduled note");
+  // hidden routes get no Scheduled time
+  eq(stopRows({ ...f, hiddenRoutes: ["R1"] }, "S1", NOW, { ride }).map((x) => x.rid), ["R3"]);
+  // not scheduled now (R1 = weekdays 7 AM to 7:25 PM): no Scheduled time
+  eq(stopRows({ ...f, service: serviceFixture() }, "S1", NOW, { ride }).map((x) => x.kind), ["live"]);
+  // the timetable not loaded yet: none (the page fills in once data/timetable.js has it)
+  eq(stopRows({ ...f, timetable: null }, "S1", NOW, { ride }).map((x) => x.kind), ["live"]);
+});
+
+test("stop eta: only Scheduled times: the note says no bus confirms them, with the official number", () => {
+  _resetEta();
+  const { f, mid } = sched();
+  f.trips = f.trips.filter((t) => t.trip.route_id !== "R3");
+  const h = renderStop(f, NOW, { ride });
+  eq(rows(h).map((x) => x.eta), [clock(mid + 7500)]);
+  eq(text(h, ".v-schednote"), [SCHED_ONLY_NOTE]);
+  ok(SCHED_ONLY_NOTE.includes("773.702.8181"), "the official number");
+  ok(!h.includes("No upcoming arrivals"), "never 'no arrivals' over a timetable time");
+});
+
+test("stop eta: the shared row parts say the kind in words", () => {
+  const now = NOW;
+  eq(stationEta({ t: now + 300, kind: "est", away: 1 }, { now }).replace(/<[^>]*>/g, ""), "~5 min");
+  ok(stationEta({ t: now + 20, kind: "est", away: 0 }, { now }).includes("~1<"), "an estimate is never Now");
+  ok(stationEta({ t: now + 1500, kind: "est", away: 3 }, { now }).includes(">3 stops away<"), "past 10 min: words");
+  eq(stationEta({ t: now + 1500, kind: "est" }, { now }), "", "past 10 min without away: nothing");
+  ok(stationEta({ t: now + 900, kind: "sched" }, { now }).includes(clock(now + 900)), "Scheduled: the clock time");
+  eq(stationEta({ t: now + 180, kind: "live" }, { now }).replace(/<[^>]*>/g, ""), "3 min", "live: as before");
+  eq(stationEta({ t: now + 180 }, { now, stale: true }).replace(/<[^>]*>/g, ""), "~3 min", "no kind = live; stale keeps ~");
+  eq([kindTag({ t: now + 300, kind: "est", away: 1 }, now), kindTag({ t: now + 1500, kind: "est", away: 3 }, now), kindTag({ t: now + 300, kind: "sched" }, now), kindTag({ t: now + 300 }, now)], ["est.", "Not live", "Scheduled", ""]);
+  eq(stationWhen({ t: now + 60, kind: "est", away: 0 }, now), "arrives in about 1 minute, estimated");
+  eq(stationWhen({ t: now + 1500, kind: "est", away: 2 }, now), "2 stops away, not live");
+  eq(stationWhen({ t: now + 1500, kind: "est", away: 0 }, now), "a bus is heading here, not live");
+  eq(stationWhen({ t: now + 10, kind: "live" }, now), "arriving now");
+  // a hostile route name stays escaped in an est. row
+  const h = arrivalRow({ rid: "R3", t: now + 300, kind: "est", away: 1 }, fixture({}), { now, action: "route:open" });
+  ok(!h.includes("<script>") && h.includes("est."), "escaped");
+});
+
+test("stop eta: the collapsed header names the next live time (an estimate gets est., never the live dot)", () => {
+  _resetEta();
+  const s = base();
+  ok(/^B · 4 min$/.test(metaStop(s, NOW)), metaStop(s, NOW));
+  const { f } = sched();
+  f.trips = f.trips.filter((t) => t.trip.route_id !== "R3");
+  eq(metaStop(f, NOW), "", "a Scheduled time is not the next bus in the header");
+});

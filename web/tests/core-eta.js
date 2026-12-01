@@ -1,6 +1,6 @@
 // Tests for core/eta.js (station times, owner 2026-11-20). Real feed pattern in eta-fixtures.js.
 import { test, eq, ok, near } from "./lib.js";
-import { markFiller, busTimes, stationTimes, scheduledAt, timeWords, awayWords, FILLER_S, ETA_WORDS, ETA_NOTES, EST_MAX_MIN, EST_RIDE_SCALE, EST_EARLY_S, _resetEta } from "../js/core/eta.js";
+import { markFiller, busTimes, stationTimes, stationList, scheduledAt, timeWords, awayWords, FILLER_S, ETA_WORDS, ETA_NOTES, EST_MAX_MIN, EST_RIDE_SCALE, EST_EARLY_S, _resetEta } from "../js/core/eta.js";
 import { clock } from "../js/core/time.js";
 import { T0, routeStops, stops, tripUpdates, vehicles, ride } from "./eta-fixtures.js";
 
@@ -242,4 +242,13 @@ test("real feed: every station of the three lines gets a time; 53rd Street Expre
   const ids = [...new Set(routeStops["4346"])], mins = ids.map((id) => Math.floor((at(S, id, { routeId: "4346" })[0].t - NOW) / 60));
   const most = Math.max(...[...new Set(mins)].map((m) => mins.filter((x) => x === m).length));
   ok(most <= 2, "at most two stations share a minute (was 14 at one): " + mins);
+});
+
+test("stationList: an estimate past EST_MAX_MIN only for a route with no sooner time in the list (2026-11-30)", () => {
+  const T = 1_800_000_000, far = (rid, min, away) => ({ rid, t: T + min * 60, kind: "est", away });
+  const rows = [{ rid: "A", t: T + 60, kind: "live" }, { rid: "B", t: T + 120, kind: "est", away: 1 }, far("A", 14, 6), far("C", 15, 7), far("C", 18, 9), far("B", 20, 9), { rid: "A", t: T + 1500, kind: "live" }];
+  eq(stationList(rows, T).map((r) => [r.rid, (r.t - T) / 60]), [["A", 1], ["B", 2], ["C", 15], ["A", 25]], "A and B have sooner times; C keeps its first far row; live rows all stay");
+  eq(stationList([], T), []);
+  eq(stationList(null, T), []);
+  ok(stationList(rows, T) !== rows, "a new array");
 });
