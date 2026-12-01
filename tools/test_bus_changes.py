@@ -176,6 +176,45 @@ def merge_with_arrivals_classifies_every_row():
 
 
 @test
+def merge_after_arrivals_rotation_keeps_the_history():
+    """merge_arrivals.py --rotate-mb 40 moves arrivals.csv to archive/ and starts it empty (first time ~Dec 2026):
+    the drops it explained must keep their labels, not turn into "lasting" with no return time."""
+    st = St()
+    head = "epoch,vehicle_id,route_id\n"
+    with tempfile.TemporaryDirectory() as d:
+        gt = Path(d)
+        add, into, arr = gt / "run.csv", gt / "bus_changes.csv", gt / "arrivals.csv"
+        BC.BusChanges(st, T0, out=add)
+        with open(add, "a", encoding="utf-8", newline="") as f:
+            f.write(",".join(str(x) for x in ["R", "Red", T0, "", "drop", 2, 1, "B"] + [""] * (len(BC.COLUMNS) - 8)) + "\n")
+        arr.write_text(head + "%d,B,R\n%d,A,R\n" % (T0 + 600, T0 + 4000), encoding="utf-8")
+        BC.merge(into, add, arrivals=arr)
+        before = BC.read_rows(into)[0]
+        assert (before["lasting"], before["returned_min"]) == ("0", "10"), before
+        (gt / "archive").mkdir()
+        arr.replace(gt / "archive" / "arrivals-20261208-1200.csv")         # the rotation
+        arr.write_text(head, encoding="utf-8")
+        (gt / "archive" / "predictions-20261120-0536.csv").write_text("epoch,lead_s\n1,2\n", encoding="utf-8")
+        empty = gt / "none.csv"
+        BC.BusChanges(st, T0, out=empty)
+        BC.merge(into, empty, arrivals=arr)                                  # the run right after the rotation
+        r = BC.read_rows(into)[0]
+        assert (r["lasting"], r["returned_min"]) == ("0", "10"), r
+        arr.write_text(head + "%d,C,R\n" % (T0 + 90_000), encoding="utf-8")
+        BC.merge(into, empty, arrivals=arr)                                  # the next day's rows only
+        r = BC.read_rows(into)[0]
+        assert (r["lasting"], r["returned_min"]) == ("0", "10"), r
+        (gt / "archive" / "arrivals-20261208-1200.csv").unlink()            # archive missing: the guard alone
+        BC.merge(into, empty, arrivals=arr)
+        r = BC.read_rows(into)[0]
+        assert (r["lasting"], r["returned_min"]) == ("0", "10"), r
+        arr.write_text(head, encoding="utf-8")                                # nothing at all: labels stay
+        BC.merge(into, empty, arrivals=arr)
+        r = BC.read_rows(into)[0]
+        assert (r["lasting"], r["returned_min"]) == ("0", "10"), r
+
+
+@test
 def truth_logger_poll_feeds_the_change_tracker():
     st = St()
 

@@ -160,13 +160,16 @@ def read_rows(path):
         return [r for r in csv.DictReader(f) if r.get("route_id")]
 
 
-def annotate(rows, arrivals, now=None):
+def annotate(rows, arrivals, now=None, covered_from=None):
     """Classify drops with the arrivals log (data/ground_truth/arrivals.csv rows as dicts), which knows where every bus
     went across all runs: returned_min = minutes from the drop to the bus's next logged arrival on the same route
     (within RETURN_LOOK_S); lasting = 1 if none within LASTING_S, 0 if sooner, blank while the log does not reach
     LASTING_S past the drop yet; moved_to_route = the route of the bus's first arrival elsewhere within LASTING_S (kept
     if the live check already named one). Adds: returning = 1 if the same bus dropped off this route in the
-    LASTING_S before (a layover's end), else 0. rows are changed in place; -> rows."""
+    LASTING_S before (a layover's end), else 0. With `covered_from` (the epoch the log starts at) a drop before it
+    keeps the labels it has: the log cannot see where that bus went, and reading "no arrival" there as "lasting"
+    would relabel the whole history (arrivals.csv right after merge_arrivals.py rotated it to archive/). rows are
+    changed in place; -> rows."""
     by = defaultdict(list)
     latest = 0
     for a in arrivals:
@@ -189,7 +192,9 @@ def annotate(rows, arrivals, now=None):
         if r.get("kind") == "add":
             r["returning"] = int(any(ep - LASTING_S <= d < ep for d in drops[(rid, veh)]))
             continue
-        later = [x for x in by.get(veh, []) if ep < x[0] <= ep + RETURN_LOOK_S]
+        if covered_from is not None and ep < covered_from:
+            continue
+        later =[x for x in by.get(veh, []) if ep < x[0] <= ep + RETURN_LOOK_S]
         back = next((x[0] for x in later if x[1] == rid), None)
         r["returned_min"] = "" if back is None else round((back - ep) / 60)
         if back is not None and back - ep < LASTING_S:
@@ -204,10 +209,34 @@ def annotate(rows, arrivals, now=None):
     return rows
 
 
+def arrival_files(path):
+    """arrivals.csv and its rotated parts (merge_arrivals.py --rotate-mb moves it to archive/<stem>-YYYYmmdd-HHMM.csv
+    and starts it again empty), oldest first: together they are the whole log."""
+    p = Path(path)
+    return sorted((p.parent / "archive").glob(f"{p.stem}-*.csv")) + ([p] if p.exists() else [])
+
+
+def read_arrivals(paths):
+    """-> ([dict(epoch, vehicle_id, route_id)] of every file, the first epoch or None). Only the columns annotate()
+    reads, so the whole log fits in memory."""
+    out, first = [], None
+    for p in paths:
+        with open(p, encoding="utf-8", newline="") as f:
+            for a in csv.DictReader(f):
+                try:
+                    ep = int(float(a["epoch"]))
+                except (KeyError, TypeError, ValueError):
+                    continue
+                out.append({"epoch": ep, "vehicle_id": a.get("vehicle_id"), "route_id": a.get("route_id")})
+                first = ep if first is None else min(first, ep)
+    return out, first
+
+
 def merge(into, add, arrivals=None):
     """Add a run's change rows to the shared file; a copy (same route, kind, bus, epoch within MERGE_S) of a row
-    already there is dropped. With `arrivals` (path to arrivals.csv) every row is (re)classified by annotate(). Sorted
-    by epoch. -> rows added."""
+    already there is dropped. With `arrivals` (path to arrivals.csv; its rotated parts in archive/ are read with it)
+    every row the log covers (from LASTING_S before its first arrival) is (re)classified by annotate(); the rest, and
+    every row when the log has no arrival at all, keep their labels. Sorted by epoch. -> rows added."""
     into = Path(into)
     have = read_rows(into)
     idx = defaultdict(list)
@@ -227,9 +256,12 @@ def merge(into, add, arrivals=None):
         added += 1
     if not have:                                 # nothing yet: no empty file on the data branch
         return 0
-    if arrivals and Path(arrivals).exists():
-        with open(arrivals, encoding="utf-8", newline="") as f:
-            annotate(have, list(csv.DictReader(f)))
+    files = arrival_files(arrivals) if arrivals else []
+    if files:
+        arr, first = read_arrivals(files)
+        # the runs that see a drop log arrivals minutes around it, so a whole log starts at most minutes after its
+        # first drop; one that starts more than LASTING_S later is missing that part (a rotated file not read)
+        annotate(have, arr, covered_from=float("inf") if first is None else first - LASTING_S)
     elif not added and into.exists():
         return 0
     have.sort(key=lambda r: (int(float(r["epoch"])), r["route_id"], r["kind"], r["vehicle_id"]))
@@ -312,7 +344,8 @@ def main(argv=None):
     m = sub.add_parser("merge", help="add a run's rows to the shared bus_changes.csv (duplicates dropped)")
     m.add_argument("--into", required=True)
     m.add_argument("--add", required=True, nargs="+")
-    m.add_argument("--arrivals", help="arrivals.csv: classify drops (lasting / layover, returned_min, moved_to_route)")
+    m.add_argument("--arrivals", help="arrivals.csv (its rotated parts in archive/ are read with it): classify drops "
+                   "(lasting / layover, returned_min, moved_to_route)")
     d = sub.add_parser("detect", help="find the changes in raw position polls")
     d.add_argument("--raw", required=True, nargs="+")
     d.add_argument("--web-data", default=str(L.WEB_DATA))
