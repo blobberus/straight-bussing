@@ -100,6 +100,37 @@ struct EtaText: View {
     }
 }
 
+/// The time of a station row (web ui/components.js stationEta, 2026-11-20): live = `EtaText`; an estimate "~5 min" (at
+/// least 1, never "Now"); past 10 min its words ("3 stops away") in the detail size; Scheduled the clock time ("6:01 PM").
+/// Not live times use the secondary color and their row says the kind in words (`StationTimes.kindTag`), never color alone.
+struct StationEtaText: View {
+    let row: StationTimes.StationTime
+    let now: Double
+    var stale = false
+    var body: some View {
+        if row.kind == .live {
+            EtaText(t: row.t, now: now, stale: stale)
+        } else if let w = StationTimes.words(row, now: now, stale: stale) {
+            Group {
+                if w.far {
+                    Text(w.text).font(.footnote)
+                } else if row.kind == .sched {
+                    Text(w.text).font(.title3.weight(.bold)).monospacedDigit()
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text(w.text.hasSuffix(" min") ? String(w.text.dropLast(4)) : w.text).font(.title3.weight(.bold)).monospacedDigit()
+                        Text("min").font(.caption)
+                    }
+                }
+            }
+            .foregroundStyle(Palette.text2)
+            .fixedSize()
+            .layoutPriority(1)
+            .accessibilityHidden(true)   // the row's one sentence says it (StationTimes.when)
+        }
+    }
+}
+
 /// Live state dot: green live, orange delayed, hollow when only the last known prediction is left. The words
 /// next to it ("Live", "Live, delayed", "Last known") carry the state; the dot is decorative.
 struct LiveDot: View {
@@ -123,49 +154,70 @@ struct LiveDot: View {
 /// Which bus (owner 2026-11-06): on a line with two or more buses the map badge's number, "Live · Bus 2" (with guidance
 /// "Live · Bus 2, leave in 3 min, est."), spoken "Route R1, Red Line, Bus 2, arrives in 4 minutes, live"; one bus on
 /// the line: as before (Kit `BusNumbers.arrivalName` / `rowExtra`).
+/// Station times (owner 2026-11-20, web arrivalRow): a row of kind est or Scheduled shows its kind in place of the Live
+/// label ("est. · Bus 2", "Not live", "Scheduled") and its time through `StationEtaText`; VoiceOver "arrives in about 5
+/// minutes, estimated" / "3 stops away, not live" / "scheduled 6:01 PM, not live" (`StationTimes.when`), never "live".
 struct ArrivalRow: View {
     @Environment(AppModel.self) private var model
-    let a: Arrival
+    let row: StationTimes.StationTime
     var sub: String? = nil
     var miss = false
     var aria: String? = nil
+    init(row: StationTimes.StationTime, sub: String? = nil, miss: Bool = false, aria: String? = nil) {
+        self.row = row; self.sub = sub; self.miss = miss; self.aria = aria
+    }
+    init(a: Arrival, sub: String? = nil, miss: Bool = false, aria: String? = nil) {
+        self.init(row: StationTimes.StationTime(a), sub: sub, miss: miss, aria: aria)
+    }
     var body: some View {
+        let a = row.arrival, live = row.kind == .live
         let r = model.route(a.rid)
         let lbl = LiveText.liveLabel(model.staleLevel)
-        let m = TimeFmt.minsUntil(a.t, from: model.now)
-        let when = m < 1 ? "arriving now" : "arrives in \(m) minute\(m == 1 ? "" : "s")"
-        let num = BusNumbers.arrivalName(a, numbers: model.busNumbers)   // "Bus 2" on a line with several buses, else ""
+        let when = StationTimes.when(row, now: model.now)
+        let num = row.kind == .sched ? "" : BusNumbers.arrivalName(a, numbers: model.busNumbers)   // "Bus 2" on a line with several buses, else ""
         let extra = BusNumbers.rowExtra(number: num, sub: sub, label: a.bus)
         HStack(spacing: 10) {
             RouteChip(route: r, rid: a.rid)
             VStack(alignment: .leading, spacing: 1) {
                 Text(model.longName(a.rid)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.text).lineLimit(2)
                 HStack(spacing: 4) {
-                    LiveDot(level: model.staleLevel)
-                    Text(lbl.text + extra).font(.caption).foregroundStyle(miss ? Color.primary : Palette.text2).lineLimit(2)
+                    if live {
+                        LiveDot(level: model.staleLevel)
+                        Text(lbl.text + extra).font(.caption).foregroundStyle(miss ? Color.primary : Palette.text2).lineLimit(2)
+                    } else {
+                        // est. / Not live / Scheduled in the Live label's place: the kind in words, never color alone
+                        EstTag(text: StationTimes.kindTag(row, now: model.now))
+                        if !extra.isEmpty { Text(extra).font(.caption).foregroundStyle(miss ? Color.primary : Palette.text2).lineLimit(2) }
+                    }
                 }
             }
             Spacer()
-            EtaText(t: a.t, now: model.now, stale: model.isStale)
+            StationEtaText(row: row, now: model.now, stale: model.isStale)
                 .strikethrough(miss)
                 .opacity(miss ? 0.55 : 1)
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Route \(model.shortName(a.rid)), \(model.longName(a.rid)), \(num.isEmpty ? "" : num + ", ")\(when), \(lbl.spoken)\(aria.map { ", " + $0 } ?? "")")
+        .accessibilityLabel("Route \(model.shortName(a.rid)), \(model.longName(a.rid)), \(num.isEmpty ? "" : num + ", ")\(when)\(live ? ", " + lbl.spoken : "")\(aria.map { ", " + $0 } ?? "")")
     }
 }
 
 /// An arrival row that opens its route (web arrivalRow with action route:open).
 struct ArrivalButton: View {
     @Environment(AppModel.self) private var model
-    let a: Arrival
+    let row: StationTimes.StationTime
     var sub: String? = nil
     var miss = false
     var aria: String? = nil
+    init(row: StationTimes.StationTime, sub: String? = nil, miss: Bool = false, aria: String? = nil) {
+        self.row = row; self.sub = sub; self.miss = miss; self.aria = aria
+    }
+    init(a: Arrival, sub: String? = nil, miss: Bool = false, aria: String? = nil) {
+        self.init(row: StationTimes.StationTime(a), sub: sub, miss: miss, aria: aria)
+    }
     var body: some View {
-        Button { model.push(.route(a.rid)) } label: { ArrivalRow(a: a, sub: sub, miss: miss, aria: aria) }
+        Button { model.push(.route(row.rid)) } label: { ArrivalRow(row: row, sub: sub, miss: miss, aria: aria) }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the route")
     }

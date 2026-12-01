@@ -318,6 +318,9 @@ final class AppModel {
     /// The bus menu's 45 s hold for a bus missing from a poll (Kit `BusMenu.held`; web bus.js `mem`): not observed, it
     /// only carries the last copy of the bus between renders.
     @ObservationIgnored var busMenuMemory: BusMenu.Memory?
+    /// The station times' live snapshot and every bus's busTimes for this second and poll (`stationSnapshot`): not
+    /// observed, a cache shared by every station on screen (the web memoizes busTimes per bus).
+    @ObservationIgnored var stationMemo: StationMemo?
     /// "Bus 1", "Bus 2" per route (route id -> bus key -> number), from the buses the map draws (Kit `BusNumbers`),
     /// written only when it changes.
     var busNumbers: [String: [String: Int]] = [:]
@@ -700,12 +703,15 @@ final class AppModel {
 
     /// Header text right of "Current trip": the next bus at the nearest stop ("53RD · 4 min"; web metaNearby); on a line
     /// with several buses it names the bus as on its map badge, "53RD, Bus 2 · 4 min" (owner 2026-11-06, web metaStop).
+    /// Since 2026-11-20 (station times) the first live or est. time there, as the web's stop header (metaStop): an estimate
+    /// "53RD · ~5 min est.", none past 10 min.
     var nearbyMeta: String {
         guard liveLoaded, let p = user ?? nearAnchor?.coord,
               let s = StationSearch.near(staticData, p, maxM: 5000, max: 1, hidden: Set(hidden)).first,
-              let a = arrivals(at: s.id).first else { return "" }
-        let m = TimeFmt.minsUntil(a.t, from: now), num = BusNumbers.arrivalName(a, numbers: busNumbers)
-        return shortName(a.rid) + (num.isEmpty ? "" : ", " + num) + " · " + (m < 1 ? "Now" : (isStale ? "~" : "") + "\(m) min")
+              let a = nearbyRows(at: s.id).first, !StationTimes.noMinutes(a, now: now) else { return "" }
+        let m = TimeFmt.minsUntil(a.t, from: now), num = BusNumbers.arrivalName(a.arrival, numbers: busNumbers)
+        let t = a.kind == .est ? "\(StationTimes.words(a, now: now)?.text ?? "") \(StationTimes.Words.est)" : m < 1 ? "Now" : (isStale ? "~" : "") + "\(m) min"
+        return shortName(a.rid) + (num.isEmpty ? "" : ", " + num) + " · " + t
     }
 
     /// The merged live state for Kit functions called from views (built from the observed slices, so the

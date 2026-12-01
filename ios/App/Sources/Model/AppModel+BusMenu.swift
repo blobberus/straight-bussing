@@ -20,6 +20,59 @@ extension AppModel {
         return { rid, a, b in p?.rideMinutes(rid: rid, from: a, to: b, when: t).min }
     }
 
+    /// `stationSnapshot`'s cache: the key it was made for, the live slices and every bus's busTimes.
+    struct StationMemo {
+        var key: [Double]
+        var live: LiveState
+        var laps: StationTimes.Laps
+    }
+
+    /// The live slices the station times read plus every live bus's busTimes, made once per clock tick and poll and
+    /// shared by every station on screen (Kit `StationTimes.laps`).
+    var stationSnapshot: (live: LiveState, laps: StationTimes.Laps) {
+        let L = stationLive
+        let key: [Double] = [now, L.feedTs, L.lastOk, Double(L.buses.count), Double(L.trips.count), Double(L.transitioning.count),
+                             Double(L.awayBuses.count), Double(staticVersion)]
+        if let m = stationMemo, m.key == key { return (m.live, m.laps) }
+        let laps = StationTimes.laps(staticData, L, now: now, ride: stationRide)
+        stationMemo = StationMemo(key: key, live: L, laps: laps)
+        return (L, laps)
+    }
+
+    /// The times at a stop on Current trip and My Routes (web nearby-cards.js nearbyRows): the live and est. rows of the
+    /// visible routes (Passio's filler never live; an est. for each bus with no live time here), an estimate past 10 min
+    /// only for a route with no sooner time (`StationTimes.list`). No Scheduled times here (the stop page has them).
+    func nearbyRows(at stopId: String) -> [StationTimes.StationTime] {
+        let s = stationSnapshot
+        return StationTimes.list(StationTimes.stationTimes(staticData, s.live, stopId: stopId, hidden: Set(hidden), now: now,
+                                                           ride: stationRide, laps: s.laps), now: now)
+    }
+
+    /// The stop page's times, soonest first (web stop.js stopRows): `nearbyRows`' rows plus, for each visible route
+    /// scheduled now that no bus gives a time here, the timetable's next time there (Scheduled).
+    func stopRows(at stopId: String) -> [StationTimes.StationTime] {
+        let s = stationSnapshot, hid = Set(hidden)
+        var rows = StationTimes.stationTimes(staticData, s.live, stopId: stopId, hidden: hid, now: now, ride: stationRide, laps: s.laps)
+        let have = Set(rows.map(\.rid))
+        var seen = Set<String>()
+        for rid in staticData.stopRoutes[stopId] ?? [] where seen.insert(rid).inserted {
+            guard !hid.contains(rid), !have.contains(rid), Schedule.isScheduledNow(staticData.service, rid, now) == true,
+                  let t = StationTimes.scheduledAt(staticData.timetable, rid: rid, stopId: stopId, now: now) else { continue }
+            rows.append(StationTimes.StationTime(rid: rid, t: t, kind: .sched))
+        }
+        let sorted = rows.enumerated().sorted { a, b in a.element.t != b.element.t ? a.element.t < b.element.t : a.offset < b.offset }.map(\.element)
+        return StationTimes.list(sorted, now: now)
+    }
+
+    /// One route's next time at a stop (live, else est.; none past 10 min), for a saved route's nearest stop (web
+    /// myroutes.js).
+    func routeRow(at stopId: String, routeId: String) -> StationTimes.StationTime? {
+        let s = stationSnapshot
+        guard let a = StationTimes.stationTimes(staticData, s.live, stopId: stopId, routeId: routeId, now: now, ride: stationRide, laps: s.laps).first,
+              !StationTimes.noMinutes(a, now: now) else { return nil }
+        return a
+    }
+
     /// The app's version for the bus report (About shows the same).
     var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 

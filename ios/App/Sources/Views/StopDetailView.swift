@@ -4,10 +4,17 @@ import StraightBussingKit
 /// Stop detail (ui/views/stop.js): address, "Routes at this stop" (visible routes, each opens its route),
 /// Directions to here / From here, live arrivals (route chip, name, Live / Live, delayed / Last known, ETA; each
 /// opens its route), hidden routes counted with Show, and the freshness line. Favorite is the star in the header.
+/// Station times (owner 2026-11-20, web stop.js stopRows; `AppModel.stopRows`): live Passio times (never its filler), an
+/// estimate for each bus of a visible route with no live time here ("~5 min", "est. · Bus 2"; past 10 min "3 stops away",
+/// "Not live", one per route), and for a visible route scheduled now that no bus gives a time here the timetable's next
+/// time ("6:01 PM", "Scheduled"). Only Scheduled times: a note says no bus confirms them (call 773.702.8181). A line under
+/// the list explains each mark shown.
 struct StopDetailView: View {
     @Environment(AppModel.self) private var model
     let stopId: String
     static let maxArrivals = 10
+    /// Only Scheduled times at a stop: no bus confirms them (web stop.js SCHED_ONLY_NOTE; rider safety).
+    static let schedOnlyNote = "No bus is sending a live time here, so we can't confirm the scheduled times. Call \(LiveText.phone) before you rely on them."
 
     var body: some View {
         if let stop = model.staticData.stops[stopId] {
@@ -27,7 +34,11 @@ struct StopDetailView: View {
         var all: [String] = []
         for r in model.staticData.stopRoutes[stopId] ?? [] where !all.contains(r) { all.append(r) }
         let shown = all.filter { !hidden.contains($0) }, hid = all.filter { hidden.contains($0) }
-        let arrivals = Array(model.arrivals(at: stopId).prefix(Self.maxArrivals))
+        let arrivals = model.liveLoaded ? Array(model.stopRows(at: stopId).prefix(Self.maxArrivals)) : []
+        let timed = arrivals.filter { $0.kind != .sched }
+        // one sentence per mark shown (web stop.js: an est. row of any kind brings the est. sentence)
+        let notes = [arrivals.contains { $0.kind == .est } ? StationTimes.Notes.est : "",
+                     arrivals.contains { $0.kind == .sched } ? StationTimes.Notes.sched : ""].filter { !$0.isEmpty }.joined(separator: " ")
         return ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Label(model.staticData.addresses[stopId]?.address ?? "Address not available", systemImage: "mappin.and.ellipse")
@@ -57,15 +68,13 @@ struct StopDetailView: View {
                 SectionTitle(text: "Arrivals")
                 if !model.liveLoaded {
                     Card { SkeletonRows(count: 3) }
-                } else if arrivals.isEmpty {
-                    emptyArrivals(shown: shown)
+                } else if !timed.isEmpty || (!arrivals.isEmpty && !model.liveOutage) {
+                    arrivalCard(arrivals, timed: !timed.isEmpty, notes: notes)
+                    if timed.isEmpty && model.buses.isEmpty { NoBusHelp() }
                 } else {
-                    Card {
-                        ForEach(Array(arrivals.enumerated()), id: \.offset) { item in
-                            if item.offset > 0 { Divider() }
-                            ArrivalButton(a: item.element)
-                        }
-                    }
+                    emptyArrivals(shown: shown)
+                    // the feed is down: the timetable's times still, marked Scheduled, with the note
+                    if !arrivals.isEmpty { arrivalCard(arrivals, timed: false, notes: notes) }
                 }
                 if !hid.isEmpty {
                     let n = "+\(hid.count) hidden route\(hid.count > 1 ? "s" : "") also stop\(hid.count > 1 ? "" : "s") here"
@@ -87,6 +96,22 @@ struct StopDetailView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
+    }
+
+    /// The arrivals card (each row opens its route), then the Scheduled-only note when no time is live or est., then the
+    /// line explaining each mark shown.
+    @ViewBuilder func arrivalCard(_ rows: [StationTimes.StationTime], timed: Bool, notes: String) -> some View {
+        Card {
+            ForEach(Array(rows.enumerated()), id: \.offset) { item in
+                if item.offset > 0 { Divider() }
+                ArrivalButton(row: item.element)
+            }
+        }
+        if !timed {
+            Text(Self.schedOnlyNote).font(.subheadline).foregroundStyle(Palette.text2)
+                .accessibilityIdentifier("schedOnlyNote")
+        }
+        if !notes.isEmpty { Text(notes).font(.footnote).foregroundStyle(Palette.text2) }
     }
 
     /// "Directions" (to this stop; the primary action) and "From here". Labels never wrap: ViewThatFits stacks them.
