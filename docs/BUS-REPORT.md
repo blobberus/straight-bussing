@@ -50,7 +50,9 @@ it on. The bus menu itself is described in `docs/ARCHITECTURE.md` "Bus menu (202
 Claude cannot make the form: it needs the owner's Google account. Everything else is built.
 
 1. **Make the form.** https://forms.google.com > Blank form, signed in with the Google account that should receive the
-   reports (a personal account is simplest; a UChicago account limits forms to University users by default, see 3).
+   reports: **the same account as the beta feedback form** (owner, 2026-12-01, so all rider feedback is in one place;
+   the form itself was put off that day, so the button stays grayed). A UChicago account limits forms to University
+   users by default, see 3.
    Title `Straight Bussing: report a bus`; description `Unofficial student project. For safety rides or anything urgent,
    call 773.702.8181.`
 2. **Questions** (the first five are the ones the app fills in; keep them Short answer, not required):

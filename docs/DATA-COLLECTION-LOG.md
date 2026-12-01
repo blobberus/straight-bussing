@@ -239,8 +239,7 @@ for the owner to cancel).**
 - Fix (data repo): `6a816f25` left out runs waiting over 2 h, and `c698bf8e` drops the check: the workflow's
   concurrency group already keeps at most one run waiting (a newer one replaces it), so a second link cannot make a
   second chain; a run waiting over 2 h is named in a warning. A sync dispatched by hand at 5:56 PM restarted it, and it
-  linked on by itself at 6:16 PM. Cancelling `45636422735` was refused by this session's permissions: **owner, cancel
-  it** in the data repo's Actions tab (harmless if left; the warning names it every run). `monitoring.md` now checks
+  linked on by itself at 6:16 PM. Cancelling `45636422735` was refused by this session's permissions. On Dec 1 GitHub refused it too: `gh run cancel` says "Cannot cancel a workflow run that is completed" and force-cancel "has not been queued yet" (HTTP 409), while the run still shows `queued` with no job; only deleting its record would clear it. **Owner (Dec 1): leave it** (harmless since the fix; the warning names it every run). `monitoring.md` now checks
   the sync cadence in every checkup and has a fix-table row (`d13383cc`).
 
 **8. The collect chain had the same weakness, not yet hit (fixed `2837f4f1`).** A collect run that never gets a job
@@ -302,9 +301,9 @@ but no longer by the data gap check.
   files, 542 MB in the backup folder, done in 82 s; `--check` ok. The one before was Nov 16 (409 MB). Next due about Dec
   7 to 14.
 
-**13. For the owner.** Cancel sync run `45636422735` in the data repo's Actions tab (item 7). Still open from before:
+**13. For the owner.** Cancel sync run `45636422735` in the data repo's Actions tab (item 7; Dec 1: GitHub cannot cancel it, owner: leave it). Still open from before:
 send `docs/PASSIO-FEED-ISSUES.md` to Passio (the Connector's downtown stops, the late and filler times: DC-031), and
-`git push origin --delete route-search fade-buses heading-fix display-rules`. `COLLECT_DISPATCH_TOKEN` stays unset (the
+`git push origin --delete route-search fade-buses heading-fix display-rules` (done Dec 1 with the ios-eta CI branches, every one's work on main). `COLLECT_DISPATCH_TOKEN` stays unset (the
 lead's decision, DC-029 item 10); item 7 shows the watchdog it would arm can itself stop.
 
 ### DC-031 Passio fills about half its trip update times with the previous stop's time + 2 s since Oct 27, 5:38 PM (Passio's side; app fixed 2026-11-20); the same change left the stop just ahead out of many updates, so fewer arrivals have a Passio time (not a collector error)
