@@ -4,6 +4,7 @@
 import { test, eq, ok } from "./lib.js";
 import { renderBus, busSubtitle, busMetaHTML, busTitle, reportHTML, busModel, _resetBusMenu } from "../js/ui/views/bus.js";
 import { BUS_MENU } from "../js/core/busmenu.js";
+import { _setLineScale } from "../js/core/eta.js";
 import { TRANSITION_TEXT } from "../js/core/seen.js";
 import { PICK_HOLD_S } from "../js/core/busnum.js";
 import { bindActions } from "../js/ui/actions.js";
@@ -21,7 +22,8 @@ const state = (over = {}) => {
 };
 const dom = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d; };
 const txt = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : "");
-const fresh = (fn) => () => { _resetBusMenu(); return fn(); };
+/** Each test from a clean menu, the fixture's lines showing minutes (core/eta.js per-line rule; restored after). */
+const fresh = (fn) => async () => { _resetBusMenu(); _setLineScale({ R1: 1, R2: 1 }); try { return await fn(); } finally { _setLineScale(); } };
 
 test("bus view: header = the line's name, its badge and the bus; collapsed it also says where the bus heads and when", fresh(() => {
   const s = state();

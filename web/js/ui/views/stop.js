@@ -52,10 +52,9 @@ export function stopRows(state, id, now, o = {}) {
   return stationList(rows.sort((a, b) => a.t - b.t), now);
 }
 
-/** The next bus at a stop for the collapsed header: the first live or est. time (a far est. or a Scheduled time: none). */
+/** The next bus at a stop for the collapsed header: the first live or est. time in minutes (never a far est.; Scheduled rows are not in stationTimes). */
 function headRow(state, now) {
-  const r = stationTimes(state, state.stopId, { hidden: effectiveHidden(state), now })[0];
-  return r && !(r.kind === "est" && timeWords(r, now)?.far) ? r : null;
+  return stationTimes(state, state.stopId, { hidden: effectiveHidden(state), now }).find((r) => !(r.kind === "est" && timeWords(r, now)?.far)) || null;
 }
 
 /** Only Scheduled times at a stop: no bus confirms them (rider safety, the route page's noLiveNote). */

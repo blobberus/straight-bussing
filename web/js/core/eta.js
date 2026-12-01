@@ -46,6 +46,45 @@ export const EST_MAX_MIN = 10;
 export const EST_RIDE_SCALE = 1;
 export const EST_EARLY_S = 0;
 
+/**
+ * Per-line rule (lead decision 2026-11-30, rider safety first; RouteKnower E34 follow-up, dc-filler2
+ * experiments/routeknower/E34-scripts/per_line_rule.py: fit Oct 28 to Nov 15, held on the test days Nov 16 to 29). Only
+ * the lines listed here show an estimate in minutes, with this ride scale (in place of EST_RIDE_SCALE): on their filler
+ * rows the estimate came too late no more often than Passio's filler at every goal lead. Every other line, and any line
+ * not listed, shows its estimates as the stops-away words with "Not live" at every lead: its estimates are anchored to
+ * Passio's own late head times and came too late more often than the filler at any scale (Apostolic/Drexel 39% vs 33%,
+ * North more than 2 min late 43% at 1 min vs 6%). Passio's real times are unchanged. iOS Kit StationTimes the same table.
+ */
+export const EST_LINE_SCALE = Object.freeze({
+  "4346": 1,     // 53rd Street Express
+  "1078": 1,     // Central
+  "5703": 1,     // Midway Metra
+  "5704": 0.7,   // Downtown Campus Connector (scale 1 came too late 83% of the time at 5 min)
+});
+let lineScale = EST_LINE_SCALE;
+
+/** Does this line show its estimates in minutes (EST_LINE_SCALE lists it)? */
+export function estMinutes(rid) {
+  return rid != null && Object.prototype.hasOwnProperty.call(lineScale, String(rid));
+}
+
+/** The ride scale of a line's estimates: its EST_LINE_SCALE entry, else EST_RIDE_SCALE (no minutes shown then). */
+export function lineRideScale(rid) {
+  return estMinutes(rid) ? Number(lineScale[String(rid)]) : EST_RIDE_SCALE;
+}
+
+/**
+ * Is a station time an estimate shown without minutes (the stops-away words with "Not live"): more than EST_MAX_MIN
+ * ahead, or on a line without minutes (EST_LINE_SCALE). A row without `rid` (tests) goes by EST_MAX_MIN alone.
+ * @param {{t:number, kind?:string, rid?:string}|null} row
+ * @param {number} now
+ * @returns {boolean}
+ */
+export function estFar(row, now) {
+  if (!row || row.kind !== "est") return false;
+  return minsUntil(row.t, now) > EST_MAX_MIN || (row.rid != null && !estMinutes(row.rid));
+}
+
 /** The words of the kinds (iOS Kit StationTimes.words; the same strings). notLive: past EST_MAX_MIN ("3 stops away"). */
 export const ETA_WORDS = Object.freeze({ est: "est.", sched: "Scheduled", estSay: "estimated", schedSay: "scheduled, not live",
   notLive: "Not live", notLiveSay: "not live" });
@@ -169,7 +208,8 @@ function computeBusTimes(S, bus, now, ride0) {
   const { order, loop } = routeOrder(S.routeStops && S.routeStops[rid]);
   const n = order.length;
   if (!n) return none;
-  const ride = (r, a, b) => { const x = ride0(r, a, b); return x == null || x === "" || !isFinite(Number(x)) ? null : Number(x) * EST_RIDE_SCALE; };
+  const scale = lineRideScale(rid);   // the per-line rule (EST_LINE_SCALE)
+  const ride = (r, a, b) => { const x = ride0(r, a, b); return x == null || x === "" || !isFinite(Number(x)) ? null : Number(x) * scale; };
   const list = busUpdates(S.trips, bus, rid), tid = bus.trip.trip_id;
   const hasCur = list.some((tu) => tu.trip && same(tu.trip.trip_id, tid));
   const all = [];
@@ -305,11 +345,11 @@ export function scheduledAt(state, rid, stopId, now) {
 /**
  * What a station time shows and says.
  *   live:  "3 min" / "Now" (stale feed: "~3 min"), no tag; said "in 3 min" / "now" / "in about 3 min"
- *   est:   "~5 min" (at least 1), tag "est."; said "in about 5 min, estimated"; more than EST_MAX_MIN minutes ahead no
- *          minutes at all: "3 stops away" (awayWords), tag "Not live"; said "3 stops away, not live" (far: true; null
- *          without row.away)
+ *   est:   "~5 min" (at least 1), tag "est."; said "in about 5 min, estimated"; more than EST_MAX_MIN minutes ahead, or
+ *          on a line without minutes (row.rid not in EST_LINE_SCALE, estFar), no minutes at all: "3 stops away"
+ *          (awayWords), tag "Not live"; said "3 stops away, not live" (far: true; null without row.away)
  *   sched: "1:15 PM", tag "Scheduled"; said "scheduled 1:15 PM, not live"
- * @param {{t:number, kind?:'live'|'est'|'sched', away?:number}|null} row
+ * @param {{t:number, kind?:'live'|'est'|'sched', away?:number, rid?:string}|null} row
  * @param {number} now
  * @param {boolean} [stale] the feed is late, old or failing
  * @returns {{text:string, tag:string, say:string, now:boolean, far:boolean}|null}
@@ -322,7 +362,7 @@ export function timeWords(row, now, stale) {
   }
   const m = minsUntil(row.t, now);
   if (row.kind === "est") {
-    if (m > EST_MAX_MIN) {
+    if (estFar(row, now)) {
       if (num(row.away) == null) return null;
       const w = awayWords(row.away);
       return { text: w.text, tag: ETA_WORDS.notLive, say: `${w.say}, ${ETA_WORDS.notLiveSay}`, now: false, far: true };
@@ -335,7 +375,7 @@ export function timeWords(row, now, stale) {
 }
 
 /**
- * A station's list of times (stop page, Nearby; 2026-11-30): an estimate past EST_MAX_MIN ("3 stops away", "Not live")
+ * A station's list of times (stop page, Nearby; 2026-11-30): an estimate without minutes (estFar: "3 stops away", "Not live")
  * stays only for a route with no sooner time in the list, so a line with four buses shows its next bus and at most one
  * "stops away" row, never four. Order kept; rows without a far estimate are untouched. iOS Kit StationTimes.list.
  * @param {Array<{rid:string, t:number, kind?:string, away?:number}>} rows sorted by t (stationTimes, plus Scheduled rows)
@@ -346,7 +386,7 @@ export function stationList(rows, now) {
   const seen = new Set(), out = [];
   for (const r of rows || []) {
     if (!r) continue;
-    const far = r.kind === "est" && minsUntil(r.t, now) > EST_MAX_MIN;
+    const far = estFar(r, now);
     if (far && seen.has(String(r.rid))) continue;
     seen.add(String(r.rid));
     out.push(r);
@@ -356,3 +396,6 @@ export function stationList(rows, now) {
 
 /** Tests: forget the memos. */
 export function _resetEta() { memo = new WeakMap(); ttMemo = null; }
+
+/** Tests: put another per-line table in place of EST_LINE_SCALE (no argument: back to it); forgets the memos. */
+export function _setLineScale(m) { lineScale = m ? Object.freeze({ ...m }) : EST_LINE_SCALE; _resetEta(); }

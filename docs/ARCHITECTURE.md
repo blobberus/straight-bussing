@@ -1792,6 +1792,16 @@ sb-v2-97).
     "scheduled 6:01 PM, not live". A closed route keeps no times.
   An estimate is always labeled in words (ship checklist 2); est., Not live and Scheduled times use the secondary label
   color, the words carry the kind (never color alone).
+- *Per-line rule* (2026-11-30, lead decision, rider safety first; RouteKnower E34b,
+  experiments/routeknower/E34-scripts/per_line_rule.py: fit Oct 28 to Nov 15, held on the test days Nov 16 to 29):
+  core/eta.js `EST_LINE_SCALE` is the one table: only 53rd Street Express (4346), Central (1078) and Midway Metra (5703)
+  at ride scale 1 and the Downtown Campus Connector (5704) at 0.7 show estimates in minutes (still capped at
+  EST_MAX_MIN); every other line, and any line not in the table, shows its estimates as the stops-away words with "Not
+  live" at every lead (`estMinutes`, `estFar`, used by timeWords and stationList; rows carry `rid`: the route page adds
+  it to a picked bus's busTimes rows, the bus menu to its rows). Passio's real (non-filler) times are unchanged. Test
+  days at 5 min, every row as the app shows it: a late time 20% (more than 2 min late 6%) against 32% (12%) for the
+  shipped estimate and 36% (22%) for Passio as sent; minutes on 63% of rows (shipped 91%); band B 26% (20%, 16%). Refit
+  (per_line_rule.py) when the timetable or Passio's feed changes.
 - *Route page* (ui/views/route.js `stationTime`, `stationSay`, `stationFoot`): each station one time: the route's next
   (stationTimes: live, else the est. of a bus of the route), else Scheduled; under the time "est. · Bus 2" on a line
   with several buses (one middle dot at most). A picked bus (store.busId) shows its own times for one lap (busTimes)

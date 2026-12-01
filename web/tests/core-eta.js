@@ -1,6 +1,6 @@
 // Tests for core/eta.js (station times, owner 2026-11-20). Real feed pattern in eta-fixtures.js.
 import { test, eq, ok, near } from "./lib.js";
-import { markFiller, busTimes, stationTimes, stationList, scheduledAt, timeWords, awayWords, FILLER_S, ETA_WORDS, ETA_NOTES, EST_MAX_MIN, EST_RIDE_SCALE, EST_EARLY_S, _resetEta } from "../js/core/eta.js";
+import { markFiller, busTimes, stationTimes, stationList, scheduledAt, EST_LINE_SCALE, estMinutes, lineRideScale, estFar, _setLineScale, timeWords, awayWords, FILLER_S, ETA_WORDS, ETA_NOTES, EST_MAX_MIN, EST_RIDE_SCALE, EST_EARLY_S, _resetEta } from "../js/core/eta.js";
 import { clock } from "../js/core/time.js";
 import { T0, routeStops, stops, tripUpdates, vehicles, ride } from "./eta-fixtures.js";
 
@@ -251,4 +251,45 @@ test("stationList: an estimate past EST_MAX_MIN only for a route with no sooner 
   eq(stationList([], T), []);
   eq(stationList(null, T), []);
   ok(stationList(rows, T) !== rows, "a new array");
+});
+
+// Per-line rule (lead decision 2026-11-30, RouteKnower E34b, experiments/routeknower/E34-scripts/per_line_rule.py)
+test("per-line rule: the table, and an unknown line shows no minutes", () => {
+  eq(EST_LINE_SCALE, { "4346": 1, "1078": 1, "5703": 1, "5704": 0.7 }, "53rd Street Express, Central, Midway Metra at 1; Downtown Campus Connector at 0.7");
+  ok(Object.isFrozen(EST_LINE_SCALE), "one frozen table");
+  eq(["4346", "1078", "5703", "5704", 5704].map(estMinutes), [true, true, true, true, true]);
+  eq(["1075", "1076", "1077", "5699", "6126", "5700", "5701", "5702", "5715", "5716", "9536", "12345", null, undefined, ""].map(estMinutes), Array(15).fill(false), "every other line, and any line not listed: no minutes");
+  eq([lineRideScale("5704"), lineRideScale("4346"), lineRideScale("1075"), lineRideScale("nope")], [0.7, 1, EST_RIDE_SCALE, EST_RIDE_SCALE]);
+});
+
+test("per-line rule: a line without minutes shows the stops-away words at every lead; listed lines keep the 10 min cap", () => {
+  const T = 1_800_000_000, est = (rid, min, away) => ({ rid, t: T + min * 60, kind: "est", away });
+  const w = (row) => { const x = timeWords(row, T); return [x.text, x.tag, x.far]; };
+  eq(w(est("1075", 2, 1)), ["1 stop away", "Not live", true], "North at 2 min: no minutes");
+  eq(w(est("6126", 1, 0)), ["Heading here", "Not live", true], "Apostolic/Drexel, its next stop");
+  eq(w(est("9536", 3, 2)), ["2 stops away", "Not live", true], "a line not in the table");
+  eq(w(est("4346", 5, 2)), ["~5 min", "est.", false], "53rd Street Express keeps minutes");
+  eq(w(est("5704", 4, 1)), ["~4 min", "est.", false], "the Downtown Campus Connector keeps minutes");
+  eq(w(est("4346", EST_MAX_MIN + 3, 6)), ["6 stops away", "Not live", true], "past EST_MAX_MIN: words on a listed line too");
+  eq(w({ t: T + 120, kind: "live", rid: "1075" }), ["2 min", "", false], "Passio's real (non-filler) times are unchanged");
+  eq(timeWords(est("1075", 2), T), null, "no minutes and no stop count: nothing");
+  eq([estFar(est("1075", 2, 1), T), estFar(est("4346", 2, 1), T), estFar({ t: T + 120, kind: "est", away: 1 }, T)], [true, false, false], "a row without rid (tests) goes by EST_MAX_MIN alone");
+  eq(stationList([est("1075", 2, 1), est("1075", 5, 3), est("4346", 4, 2), est("4346", 6, 3)], T).map((r) => [r.rid, (r.t - T) / 60]), [["1075", 2], ["4346", 4], ["4346", 6]], "a no-minutes line: one stops-away row in a list");
+});
+
+test("per-line rule: the Downtown Campus Connector's ride scale 0.7 shortens its estimates", () => {
+  const T = 1_800_000_000;
+  const S = { routeStops: { "5704": ["a", "b", "c", "d"], "4346": ["a", "b", "c", "d"] },
+    stops: { a: { lat: 41.78, lon: -87.6 }, b: { lat: 41.79, lon: -87.6 }, c: { lat: 41.8, lon: -87.6 }, d: { lat: 41.81, lon: -87.6 } }, trips: [] };
+  const bus = (rid) => ({ vehicle: { id: "v" + rid, label: "1" }, trip: { trip_id: "t" + rid, route_id: rid }, stop_id: "b", position: { latitude: 41.79, longitude: -87.6 }, timestamp: T });
+  const ten = () => 10;   // the timetable: 10 min between stops
+  _resetEta();
+  const dcc = busTimes(S, bus("5704"), T, ten).map((x) => [x.stopId, (x.t - T) / 60]);
+  const x53 = busTimes(S, bus("4346"), T, ten).map((x) => [x.stopId, (x.t - T) / 60]);
+  eq(x53, [["b", 0], ["c", 10], ["d", 20]], "scale 1: the timetable's minutes");
+  eq(dcc, [["b", 0], ["c", 7], ["d", 14]], "scale 0.7");
+  _setLineScale({ "5704": 1 });
+  eq(busTimes(S, bus("5704"), T, ten).map((x) => (x.t - T) / 60), [0, 10, 20], "the table is the one place: at 1 the same as the 53rd");
+  _setLineScale();
+  eq(busTimes(S, bus("5704"), T, ten).map((x) => (x.t - T) / 60), [0, 7, 14], "restored");
 });

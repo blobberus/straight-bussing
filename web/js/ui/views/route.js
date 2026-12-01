@@ -86,7 +86,7 @@ export function etaLabel(t, now, stale) {
 export function stationTime(state, rid, sid, now, o = {}) {
   if (o.picked) {
     const mine = (o.own || busTimes(state, o.picked, now, o.ride)).find((x) => x.stopId === sid), k = busKey(o.picked);
-    return mine || stationTimes(state, sid, { routeId: rid, now, ride: o.ride }).find((a) => a.kind === "live" && a.vehicleId === k) || null;
+    return (mine && { ...mine, rid }) || stationTimes(state, sid, { routeId: rid, now, ride: o.ride }).find((a) => a.kind === "live" && a.vehicleId === k) || null;
   }
   const row = stationTimes(state, sid, { routeId: rid, now, ride: o.ride })[0];
   if (row) return row;

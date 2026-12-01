@@ -193,9 +193,9 @@ export function busMenuModel(state, held, now, o = {}) {
   let rows = [];
   try { rows = (fn(s, bus, now, o.ride) || []).filter((x) => x && x.stopId != null); } catch (e) { rows = []; }
   rows = rows.map((x, i) => ({ stopId: String(x.stopId), idx: x.idx, name: nameOf(x.stopId), t: Number.isFinite(Number(x.t)) && Number(x.t) > 0 ? Number(x.t) : null,
-    kind: x.kind === "est" ? "est" : "live", away: Number.isFinite(Number(x.away)) ? Number(x.away) : i }));
+    kind: x.kind === "est" ? "est" : "live", away: Number.isFinite(Number(x.away)) ? Number(x.away) : i, rid }));   // rid: core/eta.js per-line rule
   const first = rows[0] && (!nextId || rows[0].stopId === nextId) ? rows[0] : null;
-  let next = nextId ? { stopId: nextId, name: nameOf(nextId), t: first ? first.t : null, kind: first ? first.kind : "live", away: 0 } : first;
+  let next = nextId ? { stopId: nextId, name: nameOf(nextId), t: first ? first.t : null, kind: first ? first.kind : "live", away: 0, rid } : first;
   if (next && next.t != null && timeText(next, now).far) next = { ...next, t: null };   // an estimate past EST_MAX_MIN: no minutes in the status
   const list = (s.routeStops && s.routeStops[rid]) || [];
   const loop = list.length > 2 && String(list[0]) === String(list[list.length - 1]);

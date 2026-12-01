@@ -5,11 +5,14 @@
 import { test, eq, ok } from "./lib.js";
 import { renderStop, stopRows, metaStop, SCHED_ONLY_NOTE } from "../js/ui/views/stop.js";
 import { stationEta, kindTag, stationWhen, arrivalRow } from "../js/ui/components.js";
-import { markFiller, ETA_NOTES, _resetEta } from "../js/core/eta.js";
+import { markFiller, ETA_NOTES, _resetEta, _setLineScale } from "../js/core/eta.js";
 import { clock } from "../js/core/time.js";
 import { fixture, NOW } from "./views-fixtures.js";
 import { serviceFixture } from "./route-fixtures.js";
 
+/** The fixture's lines show minutes (core/eta.js per-line rule: unlisted lines get the stops-away words), restored after. */
+const LINES = { R1: 1, R2: 1, R3: 1 };
+const lines = (fn) => async () => { _setLineScale(LINES); try { return await fn(); } finally { _setLineScale(); } };
 const ride = (rid, a, b) => (rid === "R1" ? { "S1>S2": 3, "S2>S3": 4 }[`${a}>${b}`] ?? null : null);
 /** The fixture with each trip update naming its bus (as Passio's feeds do) and Passio's filler on R1 after Main & 1st. */
 const base = (over = {}) => {
@@ -37,7 +40,7 @@ const rows = (h) => {
 };
 const text = (h, sel) => { const d = document.createElement("div"); d.innerHTML = h; return [...d.querySelectorAll(sel)].map((e) => e.textContent); };
 
-test("stop eta: Passio's filler is never a live time; the bus's own estimate takes its place, marked est.", () => {
+test("stop eta: Passio's filler is never a live time; the bus's own estimate takes its place, marked est.", lines(() => {
   _resetEta();
   const s = base();
   eq(stopRows(s, "S2", NOW, { ride }).map((r) => [r.rid, r.kind, r.t - NOW]), [["R2", "live", 240], ["R1", "est", 300]]);
@@ -50,9 +53,9 @@ test("stop eta: Passio's filler is never a live time; the bus's own estimate tak
   eq(text(renderStop(s, NOW, { ride }), ".v-etanote"), [ETA_NOTES.est], "the mark is explained under the list");
   _resetEta();
   eq(stopRows(s, "S2", NOW).map((r) => r.rid), ["R2"], "no ride data: nothing invented (the filler stays hidden)");
-});
+}));
 
-test("stop eta: a route scheduled now that no bus gives a time here shows the timetable's next time, marked Scheduled", () => {
+test("stop eta: a route scheduled now that no bus gives a time here shows the timetable's next time, marked Scheduled", lines(() => {
   _resetEta();
   const { f, mid } = sched();
   const r = rows(renderStop(f, NOW, { ride }));
@@ -68,9 +71,9 @@ test("stop eta: a route scheduled now that no bus gives a time here shows the ti
   eq(stopRows({ ...f, service: serviceFixture() }, "S1", NOW, { ride }).map((x) => x.kind), ["live"]);
   // the timetable not loaded yet: none (the page fills in once data/timetable.js has it)
   eq(stopRows({ ...f, timetable: null }, "S1", NOW, { ride }).map((x) => x.kind), ["live"]);
-});
+}));
 
-test("stop eta: only Scheduled times: the note says no bus confirms them, with the official number", () => {
+test("stop eta: only Scheduled times: the note says no bus confirms them, with the official number", lines(() => {
   _resetEta();
   const { f, mid } = sched();
   f.trips = f.trips.filter((t) => t.trip.route_id !== "R3");
@@ -79,9 +82,9 @@ test("stop eta: only Scheduled times: the note says no bus confirms them, with t
   eq(text(h, ".v-schednote"), [SCHED_ONLY_NOTE]);
   ok(SCHED_ONLY_NOTE.includes("773.702.8181"), "the official number");
   ok(!h.includes("No upcoming arrivals"), "never 'no arrivals' over a timetable time");
-});
+}));
 
-test("stop eta: the shared row parts say the kind in words", () => {
+test("stop eta: the shared row parts say the kind in words", lines(() => {
   const now = NOW;
   eq(stationEta({ t: now + 300, kind: "est", away: 1 }, { now }).replace(/<[^>]*>/g, ""), "~5 min");
   ok(stationEta({ t: now + 20, kind: "est", away: 0 }, { now }).includes("~1<"), "an estimate is never Now");
@@ -98,18 +101,18 @@ test("stop eta: the shared row parts say the kind in words", () => {
   // a hostile route name stays escaped in an est. row
   const h = arrivalRow({ rid: "R3", t: now + 300, kind: "est", away: 1 }, fixture({}), { now, action: "route:open" });
   ok(!h.includes("<script>") && h.includes("est."), "escaped");
-});
+}));
 
-test("stop eta: the collapsed header names the next live time (an estimate gets est., never the live dot)", () => {
+test("stop eta: the collapsed header names the next live time (an estimate gets est., never the live dot)", lines(() => {
   _resetEta();
   const s = base();
   ok(/^B · 4 min$/.test(metaStop(s, NOW)), metaStop(s, NOW));
   const { f } = sched();
   f.trips = f.trips.filter((t) => t.trip.route_id !== "R3");
   eq(metaStop(f, NOW), "", "a Scheduled time is not the next bus in the header");
-});
+}));
 
-test("nearby eta: compact rows say the kind in words; no leave time where no minutes are shown", async () => {
+test("nearby eta: compact rows say the kind in words; no leave time where no minutes are shown", lines(async () => {
   const { guidedRow, favoritesHTML, subText, whenSay } = await import("../js/ui/views/nearby-cards.js");
   _resetEta();
   const s = base(), now = NOW, txt = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent.replace(/\s+/g, " "); };
@@ -126,9 +129,9 @@ test("nearby eta: compact rows say the kind in words; no leave time where no min
   // a favorite whose next "time" was Passio's filler: the filler never shows, the next real time does
   const fav = favoritesHTML({ ...s, favStops: ["S2"] }, now);
   ok(/in 4 minutes/.test(fav) && !/in 2 minutes/.test(fav), "R1's filler 2 min at Library is not the next bus; Blue Loop's live 4 min is");
-});
+}));
 
-test("my routes eta: a favorite's next time is never Passio's filler", async () => {
+test("my routes eta: a favorite's next time is never Passio's filler", lines(async () => {
   const { renderMyRoutes } = await import("../js/ui/views/myroutes.js");
   _resetEta();
   const h = renderMyRoutes({ ...base(), view: "myroutes", favStops: ["S2"] }, NOW);
@@ -137,4 +140,4 @@ test("my routes eta: a favorite's next time is never Passio's filler", async () 
   const row = [...d.querySelectorAll("button")].find((b) => b.dataset.action === "stop:open" && b.dataset.id === "S2");
   ok(row, "the favorite row");
   ok(/in 4 min/.test(row.getAttribute("aria-label")) && !/in 2 min/.test(row.getAttribute("aria-label")), row.getAttribute("aria-label"));
-});
+}));

@@ -4,12 +4,15 @@
 // timetable while the route is scheduled now), each mark is explained in the footer and said to screen readers.
 import { test, eq, ok } from "./lib.js";
 import { renderRoute, stationTime, stationSay, stationFoot } from "../js/ui/views/route.js";
-import { markFiller, timeWords, ETA_NOTES, ETA_WORDS, _resetEta } from "../js/core/eta.js";
+import { markFiller, timeWords, ETA_NOTES, ETA_WORDS, _resetEta, _setLineScale } from "../js/core/eta.js";
 import { clock } from "../js/core/time.js";
 import { fixture, NOW } from "./views-fixtures.js";
 import { serviceFixture } from "./route-fixtures.js";
 
 /** Riding minutes between two stops of R1 (data/segments.json stand-in): Main & 1st > Library 3, Library > Hospital 4. */
+/** The fixture's lines show minutes (core/eta.js per-line rule: unlisted lines get the stops-away words), restored after. */
+const LINES = { R1: 1, R2: 1, R3: 1 };
+const lines = (fn) => async () => { _setLineScale(LINES); try { return await fn(); } finally { _setLineScale(); } };
 const RIDE = { "S1>S2": 3, "S2>S3": 4 };
 const ride = (rid, a, b) => (rid === "R1" ? RIDE[`${a}>${b}`] ?? null : null);
 const longRide = (rid, a, b) => (rid === "R1" ? { "S1>S2": 3, "S2>S3": 12 }[`${a}>${b}`] ?? null : null);
@@ -51,7 +54,7 @@ const scheduled = (over = {}) => {
   return { f, mid };
 };
 
-test("route eta: Passio's filler is never shown as a live time; those stations get est. times from the bus", () => {
+test("route eta: Passio's filler is never shown as a live time; those stations get est. times from the bus", lines(() => {
   _resetEta();
   const c = cells(renderRoute(filler(), NOW, { ride }));
   eq(c.map((x) => [x.text, x.tag]), [["2 min", ""], ["~5 min", "est."], ["~9 min", "est."]], "live at its next stop, then the ride: 2 + 3, + 4 min");
@@ -62,9 +65,9 @@ test("route eta: Passio's filler is never shown as a live time; those stations g
   const raw = cells(renderRoute(filler(), NOW));
   eq(raw[0].text, "2 min", "the real (head) time stays live without ride data");
   ok(!raw.slice(1).some((x) => /min/.test(x.text)), "no ride data: nothing invented");
-});
+}));
 
-test("route eta: the footer explains each mark shown, one sentence each", () => {
+test("route eta: the footer explains each mark shown, one sentence each", lines(() => {
   _resetEta();
   eq(foot(renderRoute(filler(), NOW, { ride })), `${ETA_NOTES.live} ${ETA_NOTES.est}`);
   eq(cells(renderRoute(live(), NOW, { ride })).map((x) => x.text), ["2 min", "5 min", "10 min"], "real times everywhere: all live");
@@ -72,18 +75,18 @@ test("route eta: the footer explains each mark shown, one sentence each", () => 
   eq(stationFoot(new Set(["live", "sched"])), `${ETA_NOTES.live} ${ETA_NOTES.sched}`);
   eq(stationFoot(new Set(["far"])), ETA_NOTES.live, "Not live explains itself");
   eq(stationFoot(new Set(["est"]), "Live data delayed."), `Live data delayed. ${ETA_NOTES.est}`, "a stale feed's note comes first");
-});
+}));
 
-test("route eta: an estimate past EST_MAX_MIN says how many stops away the bus is, not live (no minutes)", () => {
+test("route eta: an estimate past EST_MAX_MIN says how many stops away the bus is, not live (no minutes)", lines(() => {
   _resetEta();
   const c = cells(renderRoute(filler(), NOW, { ride: longRide }));
   eq([c[2].text, c[2].tag], ["2 stops away", "Not live"], "Hospital at about 17 min");
   eq(c[2].label, "Hospital, next bus is 2 stops away, not live");
   ok(c[2].cls.includes("is-far"), "its own class (smaller words)");
   eq(foot(renderRoute(filler(), NOW, { ride: longRide })), `${ETA_NOTES.live} ${ETA_NOTES.est}`, "Library's est. is still shown");
-});
+}));
 
-test("route eta: a route scheduled now with no reporting bus shows the timetable's next time, marked Scheduled", () => {
+test("route eta: a route scheduled now with no reporting bus shows the timetable's next time, marked Scheduled", lines(() => {
   _resetEta();
   const { f, mid } = scheduled();
   const h = renderRoute(f, NOW, { ride });
@@ -98,9 +101,9 @@ test("route eta: a route scheduled now with no reporting bus shows the timetable
   // closed (not scheduled now): no Scheduled times, ever
   const closed = cells(renderRoute({ ...f, service: serviceFixture() }, NOW, { ride }));   // R1 = weekdays 7 AM to 7:25 PM
   ok(closed.every((x) => x.text === "" && x.tag === ""), "a closed route keeps no times");
-});
+}));
 
-test("route eta: a station a reporting bus cannot reach gets the timetable's time; the bus's stations keep theirs", () => {
+test("route eta: a station a reporting bus cannot reach gets the timetable's time; the bus's stations keep theirs", lines(() => {
   _resetEta();
   const { f, mid } = scheduled();
   // a bus of R1 heading to Library: Main & 1st is behind it (a line, not a loop)
@@ -109,9 +112,9 @@ test("route eta: a station a reporting bus cannot reach gets the timetable's tim
   const c = cells(renderRoute(f, NOW, { ride }));
   eq(c.map((x) => [x.text, x.tag]), [[clock(mid + 7500), "Scheduled"], ["1 min", ""], ["~5 min", "est."]]);
   eq(foot(renderRoute(f, NOW, { ride })), `${ETA_NOTES.live} ${ETA_NOTES.est} ${ETA_NOTES.sched}`);
-});
+}));
 
-test("route eta: a picked bus shows its own est. times, never another bus's or the timetable's", () => {
+test("route eta: a picked bus shows its own est. times, never another bus's or the timetable's", lines(() => {
   _resetEta();
   const s = filler({ busId: "v1" });
   const c = cells(renderRoute(s, NOW, { ride }));
@@ -122,18 +125,18 @@ test("route eta: a picked bus shows its own est. times, never another bus's or t
   const p = cells(renderRoute({ ...f, busId: "v1" }, NOW, { ride }));
   eq([p[0].text, p[0].tag], ["", ""], "behind the picked bus: no time (the timetable's would be another bus)");
   eq(p[0].label, "Main & 1st, no prediction for Bus 101");
-});
+}));
 
-test("route eta: a stale feed keeps its ~ on live times; est. times keep their mark", () => {
+test("route eta: a stale feed keeps its ~ on live times; est. times keep their mark", lines(() => {
   _resetEta();
   const s = filler({ lastOk: NOW - 200, feedTs: NOW - 200 });
   const c = cells(renderRoute(s, NOW, { ride }));
   eq([c[0].text, c[1].text, c[1].tag], ["~2 min", "~5 min", "est."]);
   eq(c[0].label, "Main & 1st, next bus in about 2 min, a bus is heading here");
   ok(!foot(renderRoute(s, NOW, { ride })).startsWith(ETA_NOTES.live), "the stale note replaces the first sentence");
-});
+}));
 
-test("route eta: stationTime and stationSay (the words, iOS RouteDetailView the same)", () => {
+test("route eta: stationTime and stationSay (the words, iOS RouteDetailView the same)", lines(() => {
   _resetEta();
   const s = filler();
   eq(stationTime(s, "R1", "S2", NOW, { ride }).kind, "est");
@@ -149,9 +152,9 @@ test("route eta: stationTime and stationSay (the words, iOS RouteDetailView the 
   eq(say({ t: NOW + 900, kind: "sched" }), `next bus scheduled ${clock(NOW + 900)}, not live`);
   eq(stationSay("next bus", null, null), "no prediction");
   eq(stationSay("Bus 2", null, null, "Bus 2"), "no prediction for Bus 2");
-});
+}));
 
-test("route eta: no dash characters, escaped, and at most one middle dot under a time", () => {
+test("route eta: no dash characters, escaped, and at most one middle dot under a time", lines(() => {
   _resetEta();
   const f = filler();
   f.buses = [...f.buses, { vehicle: { id: "v3", label: "103" }, position: { latitude: 41.7935, longitude: -87.597 }, trip: { trip_id: "t3", route_id: "R1" }, timestamp: NOW - 5, stop_id: "S3", current_stop_sequence: 3 }];
@@ -159,4 +162,4 @@ test("route eta: no dash characters, escaped, and at most one middle dot under a
   ok(!/[–—]/.test(h.replace(/<[^>]*>/g, "")), "no en / em dash");
   ok(c.every((x) => (x.tag.match(/·/g) || []).length <= 1), c.map((x) => x.tag).join(" | "));
   ok(c.some((x) => x.tag === "est. · Bus 1" || x.tag === "est. · Bus 2"), "an est. on a line with two buses names its bus: " + c.map((x) => x.tag).join(" | "));
-});
+}));

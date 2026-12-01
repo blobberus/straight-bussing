@@ -2,13 +2,15 @@
 import { test, eq, ok } from "./lib.js";
 import { BUS_MENU, STALE_BUS_S, busByKey, heldBus, isAway, menuBusKey, menuSync, lineHours, timeText,
   busMenuModel, statusSay, reportInfo } from "../js/core/busmenu.js";
-import { ETA_WORDS, ETA_NOTES, EST_MAX_MIN, markFiller, _resetEta } from "../js/core/eta.js";
+import { ETA_WORDS, ETA_NOTES, EST_MAX_MIN, markFiller, _resetEta, _setLineScale } from "../js/core/eta.js";
 import { PICK_HOLD_S } from "../js/core/busnum.js";
 import { TRANSITION_TEXT } from "../js/core/seen.js";
 import { fixture, NOW } from "./views-fixtures.js";
 import { serviceFixture, utc } from "./route-fixtures.js";
 
 const DASH = /[‒–—―]/;
+/** The fixture's lines show minutes (core/eta.js per-line rule: unlisted lines get the stops-away words), restored after. */
+const lines = (fn) => async () => { _setLineScale({ R1: 1, R2: 1 }); try { return await fn(); } finally { _setLineScale(); } };
 /** R1 (Main & 1st > Library > Hospital) with bus v1 heading to S2; R2 is a loop S3 > S2 > S4 > S3 with bus v2 heading to S2. */
 const state = (over = {}) => {
   const s = fixture({ view: "bus", routeId: "R1", busMenu: "v1", ...over });
@@ -20,7 +22,7 @@ const state = (over = {}) => {
   return { ...s, ...over };
 };
 
-test("busmenu: the rows come from core/eta.js busTimes: this bus's own live times, an estimate where it has none", () => {
+test("busmenu: the rows come from core/eta.js busTimes: this bus's own live times, an estimate where it has none", lines(() => {
   _resetEta();
   const s = state(), ride = () => 3;   // 3 min between stops
   const m = busMenuModel(s, heldBus(null, s, "v1", NOW), NOW, { ride });
@@ -42,7 +44,7 @@ test("busmenu: the rows come from core/eta.js busTimes: this bus's own live time
   const mf = busMenuModel(fl, heldBus(null, fl, "v1", NOW), NOW, { ride });
   eq(mf.rows.map((r) => r.kind), ["live", "est"], "the filler stop gets an estimate instead");
   ok(mf.anyEst, "an estimate is on screen");
-});
+}));
 
 test("busmenu: heldBus keeps a missing bus 45 s (PICK_HOLD_S, the map badge's hold), then it is gone", () => {
   const s = state();
@@ -112,11 +114,11 @@ test("busmenu: timeText says times in the station times' words (core/eta.js time
   eq(BUS_MENU.estFoot, ETA_NOTES.est, "the route page's est. note");
 });
 
-test("busmenu: the model of a live bus: its line, Bus name, next stop with its time, one lap of rows", () => {
+test("busmenu: the model of a live bus: its line, Bus name, next stop with its time, one lap of rows", lines(() => {
   const s = state(), h = heldBus(null, s, "v1", NOW);
   const m = busMenuModel(s, h, NOW);
   eq([m.status, m.rid, m.line, m.name], ["ok", "R1", "Red Line", "Bus 101"], "one bus on R1: its fleet label");
-  eq(m.next, { stopId: "S2", name: "Library", t: NOW + 300, kind: "live", away: 0 });
+  eq(m.next, { stopId: "S2", name: "Library", t: NOW + 300, kind: "live", away: 0, rid: "R1" });
   eq(m.rows.map((r) => r.name), ["Library", "Hospital"]);
   eq([m.anyEst, m.loopTo, m.stale], [false, "", false]);
   eq(statusSay(m, NOW, { liveSay: "live" }), "Bus 101, heading to Library, in 5 min, live");
@@ -134,11 +136,16 @@ test("busmenu: the model of a live bus: its line, Bus name, next stop with its t
   const lp = state({ busMenu: "v2", routeId: "R2" });
   const ml = busMenuModel(lp, heldBus(null, lp, "v2", NOW), NOW, { times: () => [{ stopId: "S2", idx: 1, t: NOW + 240, kind: "live" }, { stopId: "S4", idx: 2, t: NOW + 600, kind: "est" }] });
   eq([ml.loopTo, ml.anyEst, ml.rows[1].kind], ["Library", true, "est"]);
+  // the shipped per-line rule (core/eta.js EST_LINE_SCALE): R2 is not listed, so its estimate has no minutes
+  _setLineScale();
+  const ml2 = busMenuModel(lp, heldBus(null, lp, "v2", NOW), NOW, { times: () => [{ stopId: "S2", idx: 1, t: NOW + 240, kind: "live" }, { stopId: "S4", idx: 2, t: NOW + 300, kind: "est", away: 1 }] });
+  eq([ml2.anyEst, timeText(ml2.rows[1], NOW).text, timeText(ml2.rows[1], NOW).tag], [false, "1 stop away", "Not live"], "a line without minutes: the stops-away words");
+  _setLineScale({ R1: 1, R2: 1 });
   // an estimate past EST_MAX_MIN for the next stop: the status gives no minutes (its row says "Heading here, Not live")
   const mfar = busMenuModel(s, heldBus(null, s, "v1", NOW), NOW, { times: () => [{ stopId: "S2", idx: 1, t: NOW + (EST_MAX_MIN + 8) * 60, kind: "est", away: 0 }] });
   eq([mfar.next.t, mfar.rows[0].t > 0, mfar.anyEst], [null, true, false]);
   eq(statusSay(mfar, NOW), "Bus 101, heading to Library");
-});
+}));
 
 test("busmenu: a transitioning bus shows no times; an away bus and a gone bus say so", () => {
   const tr = state({ transitioning: ["v1"] });
