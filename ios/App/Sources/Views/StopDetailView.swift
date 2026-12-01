@@ -9,6 +9,11 @@ import StraightBussingKit
 /// "Not live", one per route), and for a visible route scheduled now that no bus gives a time here the timetable's next
 /// time ("6:01 PM", "Scheduled"). Only Scheduled times: a note says no bus confirms them (call 773.702.8181). A line under
 /// the list explains each mark shown.
+/// One row per line (owner 2026-11-30: "Stations and clicking on them should show the next arrival time and which bus on
+/// the line"; Kit `StationTimes.stopRows`): every visible line serving the stop that runs or is scheduled now always gets a
+/// row with its next time and its bus ("Live · Bus 2", "est. · Bus 2", "Not live · Bus 2"; one bus on the line: its fleet
+/// label); later buses fill the list by time; a line that runs or is scheduled but has no time here says why ("Running, no
+/// time here yet", "Scheduled now, no live location"), never a blank. A closed line is not listed.
 struct StopDetailView: View {
     @Environment(AppModel.self) private var model
     let stopId: String
@@ -34,11 +39,13 @@ struct StopDetailView: View {
         var all: [String] = []
         for r in model.staticData.stopRoutes[stopId] ?? [] where !all.contains(r) { all.append(r) }
         let shown = all.filter { !hidden.contains($0) }, hid = all.filter { hidden.contains($0) }
-        let arrivals = model.liveLoaded ? Array(model.stopRows(at: stopId).prefix(Self.maxArrivals)) : []
-        let timed = arrivals.filter { $0.kind != .sched }
+        let rows = model.liveLoaded ? model.stopRows(at: stopId, max: Self.maxArrivals) : []
+        let times = rows.compactMap(\.time)
+        let timed = times.filter { $0.kind != .sched }, sched = times.contains { $0.kind == .sched }
+        let running = !model.buses.isEmpty
         // one sentence per mark shown (web stop.js: an est. row of any kind brings the est. sentence)
-        let notes = [arrivals.contains { $0.kind == .est } ? StationTimes.Notes.est : "",
-                     arrivals.contains { $0.kind == .sched } ? StationTimes.Notes.sched : ""].filter { !$0.isEmpty }.joined(separator: " ")
+        let notes = [times.contains { $0.kind == .est } ? StationTimes.Notes.est : "",
+                     sched ? StationTimes.Notes.sched : ""].filter { !$0.isEmpty }.joined(separator: " ")
         return ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Label(model.staticData.addresses[stopId]?.address ?? "Address not available", systemImage: "mappin.and.ellipse")
@@ -68,13 +75,15 @@ struct StopDetailView: View {
                 SectionTitle(text: "Arrivals")
                 if !model.liveLoaded {
                     Card { SkeletonRows(count: 3) }
-                } else if !timed.isEmpty || (!arrivals.isEmpty && !model.liveOutage) {
-                    arrivalCard(arrivals, timed: !timed.isEmpty, notes: notes)
-                    if timed.isEmpty && model.buses.isEmpty { NoBusHelp() }
+                } else if !model.liveOutage && (!timed.isEmpty || sched || (!rows.isEmpty && running)) {
+                    // rows when a line has a time, a Scheduled time, or a bus runs (owner 2026-11-30: every line its next
+                    // time and bus, never a blank); else (nothing reports) the messages below
+                    arrivalCard(rows, schedOnly: timed.isEmpty && sched, notes: notes)
+                    if timed.isEmpty && !running { NoBusHelp() }
                 } else {
                     emptyArrivals(shown: shown)
-                    // the feed is down: the timetable's times still, marked Scheduled, with the note
-                    if !arrivals.isEmpty { arrivalCard(arrivals, timed: false, notes: notes) }
+                    // the feed is down: the times it still has (the timetable's, marked Scheduled), with the note
+                    if model.liveOutage && !times.isEmpty { arrivalCard(rows, schedOnly: timed.isEmpty && sched, notes: notes) }
                 }
                 if !hid.isEmpty {
                     let n = "+\(hid.count) hidden route\(hid.count > 1 ? "s" : "") also stop\(hid.count > 1 ? "" : "s") here"
@@ -98,16 +107,19 @@ struct StopDetailView: View {
         }
     }
 
-    /// The arrivals card (each row opens its route), then the Scheduled-only note when no time is live or est., then the
-    /// line explaining each mark shown.
-    @ViewBuilder func arrivalCard(_ rows: [StationTimes.StationTime], timed: Bool, notes: String) -> some View {
+    /// The arrivals card (each row opens its route; a line with no time here says why), then the Scheduled-only note when
+    /// no time is live or est., then the line explaining each mark shown.
+    @ViewBuilder func arrivalCard(_ rows: [StationTimes.StopRow], schedOnly: Bool, notes: String) -> some View {
         Card {
             ForEach(Array(rows.enumerated()), id: \.offset) { item in
                 if item.offset > 0 { Divider() }
-                ArrivalButton(row: item.element)
+                switch item.element {
+                case .time(let r): ArrivalButton(row: r)
+                case .noTime(let rid, let status): NoTimeRow(rid: rid, status: status)
+                }
             }
         }
-        if !timed {
+        if schedOnly {
             Text(Self.schedOnlyNote).font(.subheadline).foregroundStyle(Palette.text2)
                 .accessibilityIdentifier("schedOnlyNote")
         }

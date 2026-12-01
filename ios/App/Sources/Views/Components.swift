@@ -223,6 +223,33 @@ struct ArrivalButton: View {
     }
 }
 
+/// A line at a stop that runs or is scheduled now but has no time there (web stop.js noTimeRow): its chip, name and why
+/// ("Running, no time here yet", "Scheduled now, no live location"); opens the line.
+struct NoTimeRow: View {
+    @Environment(AppModel.self) private var model
+    let rid: String
+    let status: String
+    var body: some View {
+        Button { model.push(.route(rid)) } label: {
+            HStack(spacing: 10) {
+                RouteChip(route: model.route(rid), rid: rid)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.longName(rid)).font(.subheadline.weight(.medium)).foregroundStyle(Palette.text).lineLimit(2)
+                    Text(status).font(.caption).foregroundStyle(Palette.text2).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Route \(model.shortName(rid)), \(model.longName(rid)), \(status.lowercased())")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens the route")
+    }
+}
+
 /// Grouped card container like the web's .v-card.
 struct Card<Content: View>: View {
     @ViewBuilder var content: Content

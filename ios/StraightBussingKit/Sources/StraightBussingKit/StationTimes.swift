@@ -431,6 +431,49 @@ public enum StationTimes {
         return out
     }
 
+    /// Why a line that runs or is scheduled now has no time at a stop (web stop.js STOP_NO_TIME, the same words).
+    public enum NoTime {
+        public static let running = "Running, no time here yet"
+        public static let scheduled = "Scheduled now, no live location"
+    }
+
+    /// One row of the stop page: a time, or a line that runs or is scheduled now with no time here and why (`NoTime`).
+    public enum StopRow: Hashable, Sendable {
+        case time(StationTime)
+        case noTime(rid: String, status: String)
+        public var rid: String { switch self { case .time(let r): return r.rid; case .noTime(let rid, _): return rid } }
+        public var time: StationTime? { if case .time(let r) = self { return r }; return nil }
+    }
+
+    /// The stop page's rows (web stop.js stopRows, owner 2026-11-30: "Stations and clicking on them should show the next
+    /// arrival time and which bus on the line"). Every visible line serving the stop gets its next time: its first
+    /// `stationTimes` row (a live Passio time, never filler; else the est. of a bus of the line, in minutes or the
+    /// stops-away words by the per-line rule), else, while the line is scheduled now, the timetable's next time there
+    /// (kind `.sched`). Later buses (`list`: an estimate without minutes only for a line with no sooner time) fill the list
+    /// by time up to `max`; every line's first row always stays. A line that runs (`running(rid)` > 0) or is scheduled now
+    /// with no time here gets a `.noTime` row after the timed ones; a line neither running nor scheduled now is left out.
+    public static func stopRows(_ S: StaticData, _ L: LiveState, stopId: String, hidden: Set<String> = [], now: Double,
+                                running: (String) -> Int, ride: Ride? = nil, laps: Laps? = nil, max maxN: Int = 10) -> [StopRow] {
+        let all = stationTimes(S, L, stopId: stopId, hidden: hidden, now: now, ride: ride, laps: laps)
+        var timed: [StationTime] = [], none: [StopRow] = [], seen = Set<String>()
+        for rid in S.stopRoutes[stopId] ?? [] where seen.insert(rid).inserted {
+            if hidden.contains(rid) { continue }
+            if let row = all.first(where: { $0.rid == rid }) { timed.append(row); continue }
+            let on = Schedule.isScheduledNow(S.service, rid, now) == true
+            if on, let t = scheduledAt(S.timetable, rid: rid, stopId: stopId, now: now) {
+                timed.append(StationTime(rid: rid, t: t, kind: .sched))
+            } else if running(rid) > 0 {
+                none.append(.noTime(rid: rid, status: NoTime.running))
+            } else if on {
+                none.append(.noTime(rid: rid, status: NoTime.scheduled))
+            }
+        }
+        let more = list(all, now: now).filter { r in !timed.contains(r) && !hidden.contains(r.rid) }   // later buses
+        let rows = timed + more.prefix(Swift.max(0, maxN - timed.count - none.count))
+        let sorted = rows.enumerated().sorted { a, b in a.element.t != b.element.t ? a.element.t < b.element.t : a.offset < b.offset }.map(\.element)
+        return sorted.map { StopRow.time($0) } + none
+    }
+
     /// The kind of a station time in words, for a row's second line (web kindTag): "" (live: the row shows its Live
     /// label), "est.", "Not live" (an estimate past `estMaxMin`), "Scheduled".
     public static func kindTag(_ row: StationTime, now: Double) -> String {

@@ -87,6 +87,50 @@ final class RouteStationTimesTests: XCTestCase {
         XCTAssertEqual(RouteText.stationSay("next bus", row, w), "next bus is 2 stops away, not live")
     }
 
+    /// The stop page's rows (owner 2026-11-30: "Stations and clicking on them should show the next arrival time and which
+    /// bus on the line"; web stop.js stopRows): every visible line its next time and bus, later buses by time, a line that
+    /// runs or is scheduled now with no time here says why, a closed line left out.
+    func testStopRowsEveryLine() {
+        let mid = NOW - 2 * 3600
+        // R1 (bus v1, filler after Main & 1st) and R2 (Library > Hospital, no bus) both serve Library
+        var S2 = StaticData(routes: ["R1": Route(id: "R1", short: "R1", long: "Red Line"), "R2": Route(id: "R2", short: "B", long: "Blue Loop")],
+                            stops: S.stops, routeStops: ["R1": ["S1", "S2", "S3"], "R2": ["S2", "S3"]])
+        let L = filler()
+        func rows(_ S: StaticData, _ L: LiveState, hidden: Set<String> = [], max: Int = 10) -> [String] {
+            StationTimes.stopRows(S, L, stopId: "S2", hidden: hidden, now: NOW, running: { rid in L.buses.filter { $0.trip.routeId == rid }.count },
+                                  ride: ride, max: max).map { r in
+                switch r {
+                case .time(let x): return "\(x.rid) \(x.kind.rawValue) \(Int(x.t - NOW))"
+                case .noTime(let rid, let status): return "\(rid) \(status)"
+                }
+            }
+        }
+        XCTAssertEqual(rows(S2, L), ["R1 est 300"], "R2 neither runs nor is scheduled: left out")
+        XCTAssertEqual(rows(S2, L, hidden: ["R1"]), [], "a hidden line is left out")
+        // R2 scheduled now: its timetable time; without a timetable: why there is none
+        S2.service = ServiceData(routes: ["R2": RouteService(days: Dictionary(uniqueKeysWithValues: Schedule.dayKeys.map { ($0, ServiceDay(first: "00:00", last: "23:59")) }))])
+        XCTAssertEqual(rows(S2, L), ["R1 est 300", "R2 \(StationTimes.NoTime.scheduled)"])
+        S2.timetable = TimetableData(services: ["S": .init(days: "1111111", start: "2026-01-01", end: "2027-12-31")],
+                                     routes: ["R2": [.init(stops: ["S2", "S3"], t: [0, 120], starts: ["S": [7500]])]])
+        XCTAssertEqual(rows(S2, L), ["R1 est 300", "R2 sched \(Int(mid + 7500 - NOW))"], "sorted by time")
+        // R2 runs (a bus that cannot reach Library: it heads to Hospital on a line) and is not scheduled: why there is none
+        var S3 = StaticData(routes: S2.routes, stops: S.stops, routeStops: S2.routeStops)
+        var L2 = L
+        L2.buses.append(VehiclePosition(vehicle: .init(id: "v9", label: "909"), latitude: 41.795, longitude: -87.595, trip: .init(tripId: "t9", routeId: "R2"),
+                                        timestamp: NOW - 5, stopId: "S3"))
+        XCTAssertEqual(rows(S3, L2), ["R1 est 300", "R2 \(StationTimes.NoTime.running)"])
+        // later buses fill the list up to max; every line's first row stays
+        S3 = StaticData(routes: S2.routes, stops: S.stops, routeStops: ["R1": ["S1", "S2", "S3", "S1"], "R2": ["S2", "S3"]])
+        var L3 = L
+        L3.buses.append(VehiclePosition(vehicle: .init(id: "v2", label: "102"), latitude: 41.7905, longitude: -87.6, trip: .init(tripId: "t2", routeId: "R1"),
+                                        timestamp: NOW - 5, stopId: "S2"))
+        let two = rows(S3, L3)
+        XCTAssertEqual(two.count, 2, "R1's two buses: \(two)")
+        XCTAssertEqual(rows(S3, L3, max: 1).count, 1, "max 1: the line's first row")
+        XCTAssertEqual(StationTimes.NoTime.running, "Running, no time here yet")
+        XCTAssertEqual(StationTimes.NoTime.scheduled, "Scheduled now, no live location")
+    }
+
     /// stationSay: the words a screen reader hears after the stop's name (web route.js stationSay).
     func testStationSay() {
         func row(_ dt: Double, _ k: StationTimes.Kind, away: Int? = nil) -> StationTimes.StationTime { .init(rid: "R1", t: NOW + dt, kind: k, away: away) }

@@ -48,20 +48,13 @@ extension AppModel {
                                                            ride: stationRide, laps: s.laps), now: now)
     }
 
-    /// The stop page's times, soonest first (web stop.js stopRows): `nearbyRows`' rows plus, for each visible route
-    /// scheduled now that no bus gives a time here, the timetable's next time there (Scheduled).
-    func stopRows(at stopId: String) -> [StationTimes.StationTime] {
-        let s = stationSnapshot, hid = Set(hidden)
-        var rows = StationTimes.stationTimes(staticData, s.live, stopId: stopId, hidden: hid, now: now, ride: stationRide, laps: s.laps)
-        let have = Set(rows.map(\.rid))
-        var seen = Set<String>()
-        for rid in staticData.stopRoutes[stopId] ?? [] where seen.insert(rid).inserted {
-            guard !hid.contains(rid), !have.contains(rid), Schedule.isScheduledNow(staticData.service, rid, now) == true,
-                  let t = StationTimes.scheduledAt(staticData.timetable, rid: rid, stopId: stopId, now: now) else { continue }
-            rows.append(StationTimes.StationTime(rid: rid, t: t, kind: .sched))
-        }
-        let sorted = rows.enumerated().sorted { a, b in a.element.t != b.element.t ? a.element.t < b.element.t : a.offset < b.offset }.map(\.element)
-        return StationTimes.list(sorted, now: now)
+    /// The stop page's rows (web stop.js stopRows, Kit `StationTimes.stopRows`): every visible line serving the stop its
+    /// next time (live, est., or while scheduled now the timetable's), later buses by time up to `max`, and a line that runs
+    /// or is scheduled now with no time here says why.
+    func stopRows(at stopId: String, max: Int = 10) -> [StationTimes.StopRow] {
+        let s = stationSnapshot
+        return StationTimes.stopRows(staticData, s.live, stopId: stopId, hidden: Set(hidden), now: now, running: { self.running($0) },
+                                     ride: stationRide, laps: s.laps, max: max)
     }
 
     /// One route's next time at a stop (live, else est.; none past 10 min), for a saved route's nearest stop (web

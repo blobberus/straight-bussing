@@ -271,8 +271,11 @@ and words). iPhone, Kit `StationTimes` (the same rules, numbers and words):
     the timetable's "1:15 PM" over "Scheduled"; "est. · Bus 2" on a line with several buses; a picked bus only its own
     times; a closed route no times. Footer `RouteText.stationFoot` (one sentence per mark); each row one VoiceOver sentence
     (`RouteText.stationSay`: "Library, next bus in about 5 min, estimated").
-  - Stop page (`StopDetailView`, `AppModel.stopRows`): the visible routes' live and est. times plus the timetable's time for
-    a visible route scheduled now with none; one far estimate per line (`StationTimes.list`); an est. / Scheduled row says
+  - Stop page (`StopDetailView`, `AppModel.stopRows` = Kit `StationTimes.stopRows`; owner 2026-11-30: "Stations and
+    clicking on them should show the next arrival time and which bus on the line"): every visible line that runs or is
+    scheduled now gets its next time and its bus (live, est., or the timetable's while scheduled now); later buses by time
+    up to 10; a line with no time here says why (`StationTimes.NoTime`: "Running, no time here yet", "Scheduled now, no
+    live location", `NoTimeRow`); a closed line is left out; one far estimate per line (`StationTimes.list`); an est. / Scheduled row says
     its kind in the Live label's place (`ArrivalRow`, `StationEtaText` in the secondary color, VoiceOver
     `StationTimes.when`, never "live"); only Scheduled times: "No bus is sending a live time here, so we can't confirm the
     scheduled times. Call 773.702.8181 before you rely on them."; a line under the list explains each mark.
