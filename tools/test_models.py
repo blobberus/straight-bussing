@@ -242,6 +242,28 @@ def _quiet(fn, *a):
     return rc, buf.getvalue()
 
 
+def test_rotated_arrivals_are_read_as_one_log():
+    """merge_arrivals.py --rotate-mb 40 moves arrivals.csv to archive/ and starts it empty: the models must still see
+    every row (refresh_model.py refits learned.json from it on every collect run)."""
+    d = TMP / "rotated"
+    (d / "archive").mkdir(parents=True, exist_ok=True)
+    for f in (d / "archive").glob("*.csv"):
+        f.unlink()
+    head = "epoch,vehicle_id,stop_id\n"
+    (d / "archive" / "arrivals-20261208-1200.csv").write_text(head + "1,A,S1\n2,A,S2\n", encoding="utf-8")
+    (d / "archive" / "arrivals-20270201-0900.csv").write_text(head + "3,A,S3\n", encoding="utf-8")
+    (d / "archive" / "predictions-20261120-0536.csv").write_text("epoch,lead_s\n9,9\n", encoding="utf-8")
+    (d / "arrivals.csv").write_text(head, encoding="utf-8")
+    assert [r["epoch"] for r in C.read_dicts(d / "arrivals.csv")] == ["1", "2", "3"]
+    assert C.count_rows(d / "arrivals.csv") == 3
+    (d / "arrivals.csv").write_text(head + "4,B,S1\n", encoding="utf-8")
+    assert [r["epoch"] for r in C.read_dicts(d / "arrivals.csv")] == ["1", "2", "3", "4"]
+    assert C.count_rows(d / "arrivals.csv") == 4 and C.count_rows(d / "missing.csv") == 0
+    alone = TMP / "alone.csv"                                     # no archive/ next to it: just the file
+    alone.write_text(head + "5,C,S2\n", encoding="utf-8")
+    assert [r["epoch"] for r in C.read_dicts(alone)] == ["5"] and C.count_rows(alone) == 1
+
+
 def test_refresh_model_guards_and_idempotent():
     import refresh_model as R
     before = R.LEARNED.read_bytes() if R.LEARNED.exists() else None

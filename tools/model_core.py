@@ -270,9 +270,21 @@ def rows_from_dicts(dicts, clean=True):
     return keep
 
 
+def log_parts(path):
+    """An arrivals CSV and its rotated parts, oldest first: merge_arrivals.py --rotate-mb moves arrivals.csv to
+    archive/<stem>-YYYYmmdd-HHMM.csv next to it and starts it again empty (first time about Dec 8-10, 2026), so the
+    whole log is the parts plus the file. A file with no archive/ next to it is just itself."""
+    p = Path(path)
+    return sorted((p.parent / "archive").glob(f"{p.stem}-*.csv")) + [p]
+
+
 def read_dicts(path):
-    with open(path, newline="", encoding="utf-8") as fh:
-        return list(csv.DictReader(fh))
+    """Every row of an arrivals CSV and of its rotated parts (log_parts), oldest part first."""
+    out = []
+    for p in log_parts(path):
+        with open(p, newline="", encoding="utf-8") as fh:
+            out.extend(csv.DictReader(fh))
+    return out
 
 
 def load_rows(path):
@@ -281,11 +293,14 @@ def load_rows(path):
 
 
 def count_rows(path):
-    p = Path(path)
-    if not p.exists():
+    """Data rows of an arrivals CSV and its rotated parts (log_parts); 0 when the file is missing."""
+    if not Path(path).exists():
         return 0
-    with open(p, encoding="utf-8") as fh:
-        return max(0, sum(1 for _ in fh) - 1)
+    n = 0
+    for p in log_parts(path):
+        with open(p, encoding="utf-8") as fh:
+            n += max(0, sum(1 for _ in fh) - 1)
+    return n
 
 
 def find_data(explicit=None, min_rows=MIN_REAL_ROWS, allow_synthetic=True):
