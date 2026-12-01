@@ -261,8 +261,24 @@ and words). iPhone, Kit `StationTimes` (the same rules, numbers and words):
 - **Tests:** `StationTimesWebTests` is web/tests/core-eta.js on eta-fixtures.js (the same inputs, the same rows);
   `StationTimesTests` on the real Nov 20 12:37 PM feed (`Fixtures/eta_*.json`); `TripStopTimesTests` the web's
   matchTimes / stopTimes cases; `FillerConsumerTests` (planner, bus alerts).
-- **Screens:** the bus menu (below) and the Current trip timeline. The route page, stop page and Current trip rows follow
-  the web's views (web-eta2, not on main yet).
+- **Screens** (web route.js / stop.js / nearby-cards.js / myroutes.js, 2026-11-30):
+  - Route page (`RouteDetailView`, Kit `StationTimes.stationTime`): every station one time: live, else "~5 min" over
+    "est." (past 10 min "3 stops away" over "Not live", the smaller detail size), else while the route is scheduled now
+    the timetable's "1:15 PM" over "Scheduled"; "est. · Bus 2" on a line with several buses; a picked bus only its own
+    times; a closed route no times. Footer `RouteText.stationFoot` (one sentence per mark); each row one VoiceOver sentence
+    (`RouteText.stationSay`: "Library, next bus in about 5 min, estimated").
+  - Stop page (`StopDetailView`, `AppModel.stopRows`): the visible routes' live and est. times plus the timetable's time for
+    a visible route scheduled now with none; one far estimate per line (`StationTimes.list`); an est. / Scheduled row says
+    its kind in the Live label's place (`ArrivalRow`, `StationEtaText` in the secondary color, VoiceOver
+    `StationTimes.when`, never "live"); only Scheduled times: "No bus is sending a live time here, so we can't confirm the
+    scheduled times. Call 773.702.8181 before you rely on them."; a line under the list explains each mark.
+  - Current trip (`AppModel.nearbyRows`: live and est., no Scheduled): stop cards (no leave time past 10 min), favorites,
+    Arriving soon ("est. · Red Line, Bus 2", `RowText`), the header "53RD · ~5 min est."; the walk note "... and the bus
+    times shown."
+  - My Routes: favorite stations (live, else est.), a saved route's "· ~5 min est. at <stop>" (nothing past 10 min).
+  - Bus menu (below); Current trip timeline (`TripFollow`).
+  - One snapshot per clock tick and poll (`AppModel.stationSnapshot`: the live slices + every bus's busTimes) serves every
+    station on screen.
 - Not yet seen on a real iPhone.
 
 ### Bus menu (owner request 2026-11-20)
