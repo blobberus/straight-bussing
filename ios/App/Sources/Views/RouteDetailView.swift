@@ -301,6 +301,9 @@ struct RouteScheduleView: View, Equatable {
     let alertIds: [String]
     /// `AppModel.staticVersion`: a newer schedule downloaded while this page is open redraws it.
     var version = 0
+    /// The count above each bar of "Scheduled buses by hour": 9 pt at the default text size, larger with Dynamic Type (at
+    /// most 13 pt), shrunk to fit a bar when 24 of them share the smallest iPhone's width.
+    @ScaledMetric(relativeTo: .caption2) private var countSize: CGFloat = 9
 
     nonisolated static func == (a: RouteScheduleView, b: RouteScheduleView) -> Bool {
         a.rid == b.rid && a.day == b.day && a.alertIds == b.alertIds && a.version == b.version
@@ -380,7 +383,11 @@ struct RouteScheduleView: View, Equatable {
                     HStack(alignment: .bottom, spacing: 3) {
                         ForEach(bars, id: \.hour) { x in
                             VStack(spacing: 2) {
-                                Text(x.buses > 0 ? "\(x.buses)" : " ").font(.system(size: 9)).foregroundStyle(Palette.text2)
+                                // the number of buses above EVERY bar, 0 included in a muted color (owner 2026-11-30: "should show
+                                // the amount (integer) above each bar")
+                                Text("\(x.buses)").font(.system(size: min(countSize, 13), weight: x.buses > 0 ? .semibold : .regular))
+                                    .monospacedDigit().foregroundStyle(x.buses > 0 ? Palette.text2 : Palette.text3)
+                                    .lineLimit(1).minimumScaleFactor(0.5)
                                 RoundedRectangle(cornerRadius: 2).fill(Palette.accent.opacity(x.buses > 0 ? 0.8 : 0.2))
                                     .frame(height: max(2, CGFloat(x.buses) / CGFloat(maxN) * 60))
                                 Text(x.hour % 3 == 0 ? Schedule.hourLabel(x.hour).replacingOccurrences(of: " ", with: "") : " ")
