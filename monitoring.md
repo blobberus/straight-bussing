@@ -33,8 +33,8 @@ on any other PC use that clone's folder (see **Run the stopgap on another PC**).
   the local fallback does the same); the run summary ends `alerts: N versions, F of P polls failed`, and a
   `Service alerts not collected` warning means the alerts feed failed that run (arrivals unaffected).
 - **Daily archive** `.github/workflows/archive.yml` (cron 10:41 UTC, 4:41 AM CST / 5:41 AM CDT, but GitHub fires it 6
-  to 10 hours late, so yesterday is often archived only around noon; it catches up the last 85 days): turns the
-  90-day artifacts into one file per service day (`pred-updates`, `raw-polls`, the 10%-rule table `eta-<day>.csv.gz`,
+  to 13 hours late (5:39 PM on Nov 30, 2026), so yesterday is often archived only in the afternoon; it catches up
+  the last 85 days): turns the 90-day artifacts into one file per service day (`pred-updates`, `raw-polls`, the 10%-rule table `eta-<day>.csv.gz`,
   the GTFS zip) on the GitHub Release `data-archive-YYYY-MM`, and merges the day's pass rates into
   `data/eta/summary.csv` on the data branch. Check: Releases page, or `gh release view data-archive-2026-10`. If CI
   was down for a whole day, the local collector's logs (kept 14 days) can fill it in from this PC:
@@ -69,6 +69,10 @@ on any other PC use that clone's folder (see **Run the stopgap on another PC**).
 1. `cd ~/Documents/straight-bussing && python tools/monitor.py status` (exit 0 HEALTHY, 1 DEGRADED, 2 DOWN), and look
    at the open `collector-health` issues: `gh issue list -l collector-health` here and with `-R blobberus/straight-bussing-data`.
    Then the flagged lines: `python tools/flag_lines.py --check` (exit 0), and for each high flag in `docs/FLAGGED-LINES.md` whether its line's data is complete this time; say so in the Checkups line (`data/labeled/flags/README.md`).
+   Then the outside watchdog's chain: `gh run list -R blobberus/straight-bussing-data -w sync.yml -L 20` should show a
+   run about every 25 min (`workflow_dispatch`); only `schedule` runs hours apart = its chain stopped and the watchdog
+   in it runs that seldom. Nothing else reports this: from Nov 25 to 30, 2026 a sync run GitHub left `queued` blocked
+   the chain for 5 days (DC-032; fix-table row).
 2. HEALTHY: go to **Report back**. For a full checkup (or before an analysis) also run the whole-database audit:
    `python tools/db_audit.py --mirror <clone of blobberus/straight-bussing-data>` (`git fetch origin data` first; exit 1
    = an error, listed under ERROR; findings this log already explains are listed as notes; `--days` prints the per-day
@@ -116,10 +120,11 @@ Git Bash gotcha: it rewrites `rev:path` arguments (`git show origin/data:data/..
 | issue: `Passio's vehicle feed could not be read for N min` (run outage) | Passio down or unreachable from GitHub | Nothing to fix if it ends; note the window in the log. If it repeats daily, check from this PC (`python tools/truth_logger.py --once`) and run the local collector. |
 | issue: `No arrival on any route ... a collection gap` (data gap) | A feed outage, a stopped chain, or every run failing | Read the runs of that window (`gh run list -w collect.yml`); log a DC entry. A gap is not recoverable unless the local collector ran. |
 | issue: `Only N arrivals`, `<route> logged N arrivals` | Service cut, a detector or stop-data break, a chain gap | Check the operator's alerts first (a route that did not run is fine), then the day's runs. |
-| issue: `Buses were in the feed ... but the run logged no arrival` | Detector or web/data broken | `python tools/truth_logger.py --duration 120 --out "$TEMP/t.csv"` during service; check `tools/build_gtfs.py`. |
+| issue: `Buses were in the feed ... but the run logged no arrival` | Detector or web/data broken (since DC-032 it counts only buses that moved 150 m during the run, `moving_polls`; before, a bus parked on a trip at a stop raised it, Nov 25, 2026) | `python tools/truth_logger.py --duration 120 --out "$TEMP/t.csv"` during service; check `tools/build_gtfs.py`. |
 | issue: `unexpected shape` (schema) | Passio changed its feed format | Compare a fresh feed with `truth_logger.reports()` / `feed_shape()`; update the reader; replay the affected days from the raw polls if they parse. |
 | issue: `The no-rows-lost guard ... stopped this run's push` | A merge bug | Do not push by hand. Reproduce with the artifact `unmerged-<run>` and `tools/check_merge.py`; fix the merge; then merge the artifact's run files (`python tools/merge_arrivals.py --into ... --add run.csv`, same for predictions) and push. |
 | issue: `The daily archive lacks files for N day(s)` | The archive job failed or did not fire | `gh workflow run archive.yml` (catches up 85 days); a day with only some files: `gh workflow run archive.yml -f day=YYYY-MM-DD -f replace=true`. Before the artifacts expire (the issue says how many days are left). |
+| data repo: sync runs only from its cron (`schedule`, hours apart), and one sync run has been `queued` for hours with no job | GitHub left a dispatched run behind; each later run saw "a sync is already waiting" and dispatched nothing (Nov 25 to 30, 2026, DC-032) | Since `6a816f25` (data repo) a run queued over 2 h is not counted (warning `waited over 2 h without a job`), so the next run relinks the chain; dispatch one to relink at once: `gh workflow run sync.yml -R blobberus/straight-bussing-data`. Cancel the stuck run in the data repo's Actions tab (needs the owner if Claude may not cancel runs). The collect chain has the same guard since `2837f4f1` (a collect run queued 3 h is not counted). |
 | data-repo issue: `the collector looks stopped` (watchdog) | The self-chain and the cron backstop both stopped | `python tools/monitor.py dispatch`; then find why (the last run's Self-chain line). |
 | a run (here or in the data repo) with conclusion `startup_failure`, or `failure` with no job, right after a chain dispatch | GitHub accepted the dispatch and never ran the job (DC-025, DC-027) | Nothing, if the chain went on (since 2026-11-13 both chains watch the new run and dispatch again: Self-chain line `the run it started never ran`). If it did not (`gh run list -w collect.yml` / `-R blobberus/straight-bussing-data -w sync.yml` shows nothing newer): `python tools/monitor.py dispatch` (data repo: `gh workflow run sync.yml -R blobberus/straight-bussing-data`); log it. |
 | `run N has waited X in GitHub's queue` | GitHub accepted the run but gives it no runner (DC-028: 75 min on Nov 16, 2026, the only one of 460 since Oct 28) | Nothing while a run logs: the older run holds past its 70 min (next rows). Check https://www.githubstatus.com. Over 90 min (the hold's limit): cancel the queued run in the Actions tab, then `python tools/monitor.py dispatch`; log it. |
@@ -195,7 +200,7 @@ can run at once (the merge drops duplicates). Each PC keeps its own state in its
 ## Back up off GitHub
 Every copy of the data lives on one GitHub account (DC-021). Every week or two, and before anything risky with the
 repository, run `python tools/backup.py` (incremental: the data branch's files plus every archive release asset into
-`~/StraightBussing-backup`, about 260 MB in Nov 2026, growing about 6 MB a day; `--to` another folder or drive;
+`~/StraightBussing-backup`, 542 MB on Nov 30, 2026, growing about 9 MB a day; `--to` another folder or drive;
 `--check` verifies against its MANIFEST.json). Tell the owner where it is; only schedule it (schtasks) if the owner asks.
 
 ## Resume after a stop
