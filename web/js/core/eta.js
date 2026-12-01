@@ -85,6 +85,14 @@ export function estFar(row, now) {
   return minsUntil(row.t, now) > EST_MAX_MIN || (row.rid != null && !estMinutes(row.rid));
 }
 
+/**
+ * A bus's own live time at a stop up to this many seconds after its estimate there is the same visit, not its next lap (a
+ * lap takes longer): stationTimes keeps Passio's time and adds no estimate (2026-11-30: Passio files a bus's time at its
+ * next stop under its next trip, so busTimes estimated that stop and the stop page listed the bus twice, "~1 min est."
+ * and "Now").
+ */
+export const SAME_VISIT_S = 180;
+
 /** The words of the kinds (iOS Kit StationTimes.words; the same strings). notLive: past EST_MAX_MIN ("3 stops away"). */
 export const ETA_WORDS = Object.freeze({ est: "est.", sched: "Scheduled", estSay: "estimated", schedSay: "scheduled, not live",
   notLive: "Not live", notLiveSay: "not live" });
@@ -275,8 +283,8 @@ function computeBusTimes(S, bus, now, ride0) {
  * Times at a station, sorted by time: the real live rows (arrivalsFor, filler skipped) plus, for each operating bus of a
  * route serving it, its estimate there (busTimes, with `away`: stops before it) when that bus has no live row at the
  * stop. A bus's live row at a stop it already passed (busTimes: behind its current_stop_sequence) is dropped; one its own
- * travel order contradicts (earlier than busTimes puts it) gives way to busTimes's time; a later live row of the same bus
- * (its next lap) stays.
+ * travel order contradicts (earlier than busTimes puts it) gives way to busTimes's time; one up to SAME_VISIT_S after
+ * busTimes's time is the same visit (kept, no estimate added); a later live row of the same bus (its next lap) stays.
  * @param {object} state store state
  * @param {string} stopId
  * @param {{routeId?:string|null, hidden?:string[], now?:number, ride?:Function}} [opts] routeId: only this route
@@ -302,7 +310,7 @@ export function stationTimes(state, stopId, { routeId = null, hidden = [], now, 
       let kept = false;
       for (const a of mine) {
         if (a.t < bt.t - 1) drop.add(a);   // out of its own travel order
-        else if (Math.abs(a.t - bt.t) <= 1) kept = true;
+        else if (a.t - bt.t <= SAME_VISIT_S) kept = true;   // the same visit: Passio's own time, no estimate beside it
       }
       if (!kept) extra.push({ rid, t: bt.t, kind: bt.kind, bus: b.vehicle && b.vehicle.label != null ? String(b.vehicle.label) : null, tripId: tid, vehicleId: vid, away: bt.away });
     }

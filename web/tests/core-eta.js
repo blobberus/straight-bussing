@@ -1,6 +1,6 @@
 // Tests for core/eta.js (station times, owner 2026-11-20). Real feed pattern in eta-fixtures.js.
 import { test, eq, ok, near } from "./lib.js";
-import { markFiller, busTimes, stationTimes, stationList, scheduledAt, EST_LINE_SCALE, estMinutes, lineRideScale, estFar, _setLineScale, timeWords, awayWords, FILLER_S, ETA_WORDS, ETA_NOTES, EST_MAX_MIN, EST_RIDE_SCALE, EST_EARLY_S, _resetEta } from "../js/core/eta.js";
+import { markFiller, busTimes, stationTimes, stationList, scheduledAt, SAME_VISIT_S, EST_LINE_SCALE, estMinutes, lineRideScale, estFar, _setLineScale, timeWords, awayWords, FILLER_S, ETA_WORDS, ETA_NOTES, EST_MAX_MIN, EST_RIDE_SCALE, EST_EARLY_S, _resetEta } from "../js/core/eta.js";
 import { clock } from "../js/core/time.js";
 import { T0, routeStops, stops, tripUpdates, vehicles, ride } from "./eta-fixtures.js";
 
@@ -292,4 +292,19 @@ test("per-line rule: the Downtown Campus Connector's ride scale 0.7 shortens its
   eq(busTimes(S, bus("5704"), T, ten).map((x) => (x.t - T) / 60), [0, 10, 20], "the table is the one place: at 1 the same as the 53rd");
   _setLineScale();
   eq(busTimes(S, bus("5704"), T, ten).map((x) => (x.t - T) / 60), [0, 7, 14], "restored");
+});
+
+test("stationTimes: a bus's own live time just after its estimate is the same visit: one row, Passio's time (2026-11-30)", () => {
+  const T = 1_800_000_000;
+  const S = { routeStops: { "5703": ["a", "b", "c"] }, stops: { a: { lat: 41.78, lon: -87.6 }, b: { lat: 41.79, lon: -87.6 }, c: { lat: 41.8, lon: -87.6 } },
+    buses: [{ vehicle: { id: "v1", label: "1" }, trip: { trip_id: "cur", route_id: "5703" }, stop_id: "b", position: { latitude: 41.785, longitude: -87.6 }, timestamp: T }],
+    // Passio files the bus's time at its next stop under its NEXT trip (seq 1), so busTimes estimates that stop
+    trips: [{ trip: { trip_id: "cur", route_id: "5703" }, vehicle: { id: "v1" }, stop_time_update: [{ stop_id: "a", stop_sequence: 1, arrival: { time: T - 10 } }] },
+      { trip: { trip_id: "next", route_id: "5703" }, vehicle: { id: "v1" }, stop_time_update: [{ stop_id: "b", stop_sequence: 2, arrival: { time: T + 50 } }, { stop_id: "c", stop_sequence: 3, arrival: { time: T + 700 } }] }],
+    service: {} };
+  const ride = () => 1;
+  _resetEta();
+  const rows = stationTimes(S, "b", { now: T, ride });
+  eq(rows.map((r) => [r.kind, r.vehicleId, r.t - T]), [["live", "v1", 50]], "one row for the bus: its live time");
+  eq(SAME_VISIT_S, 180);
 });
