@@ -20,14 +20,16 @@
  * typed in the search ("Type an address or place") still lists the stops near it: that is the search's own result.
  * With real location, each arrival says "Leave now" / "Leave in N min" or that it leaves before you
  * could walk to the stop (walking estimate, ./tripinfo.js catchNote; labeled est.).
+ * Station times (owner 2026-11-20): the stop cards, favorites and Arriving soon list live Passio times and est. times
+ * from where a bus of the route is (./nearby-cards.js nearbyRows on core/eta.js), each est. row marked in words.
  */
 import { registerView } from "../router.js";
 import { registerAction } from "../actions.js";
 import { esc } from "../../core/esc.js";
-import { nowS, minsUntil, clock } from "../../core/time.js";
+import { nowS, clock } from "../../core/time.js";
 import { locResultText } from "../../core/lochelp.js";
-import { arrivalsFor, liveUnknown } from "../../core/arrivals.js";
-import { routeChip, etaBlock, arrivalRow, emptyState, skeleton, OFFICIAL_PHONE } from "../components.js";
+import { liveUnknown } from "../../core/arrivals.js";
+import { routeChip, stationEta, arrivalRow, emptyState, skeleton, OFFICIAL_PHONE } from "../components.js";
 import { svg } from "../icons.js";
 import { silentService, scheduledRoutes, silentText } from "../../core/operating.js";
 import { stopsNear, matchStations, walkText, OFFICIAL_HTML, ICONS } from "./pick.js";
@@ -35,7 +37,7 @@ import { createPlaceSearch, placeListHTML, setHTMLKeepFocus, focusNote } from ".
 import { effectiveHidden } from "../../core/visibility.js";
 import { alertBanner, noBusHelpHTML } from "./alerts.js";
 import { stopWalkMin } from "./tripinfo.js";
-import { FAV_MAX, isStale, nameOf, guidedRow, pickArrivals, favoritesHTML, soonest } from "./nearby-cards.js";
+import { FAV_MAX, isStale, nameOf, guidedRow, pickArrivals, favoritesHTML, soonest, nearbyRows, whenSay, subText } from "./nearby-cards.js";
 import { isPlanJourney } from "./journey.js";
 import { tripProgressHTML, tripMetaText, tripMetaHTML, tripHeader } from "./tripprogress.js";
 import { arrivalBusName } from "../../core/busnum.js";
@@ -65,7 +67,7 @@ function noService(state, now) {
 function stopCard(state, s, now, max, hero, guide) {
   const hidden = effectiveHidden(state);
   const walkM = guide ? stopWalkMin(s.d) : null;
-  const arr = state.liveLoaded ? pickArrivals(arrivalsFor(state, s.id, { hidden, nowS: now }), max, walkM, now) : null;
+  const arr = state.liveLoaded ? pickArrivals(nearbyRows(state, s.id, now), max, walkM, now) : null;
   const rs = (state.stopRoutes?.[s.id] || []).filter((r) => !hidden.includes(r));
   const chev = `<span class="v-chev" aria-hidden="true">${ICONS.chev}</span>`;
   // hero (the next bus, owner decision 2026-10-11): the name (2 lines at 393 px) with the walk on its right, so name + 3
@@ -90,7 +92,7 @@ function nearList(state, point, now, guide) {
   const near = nearest(state, point, 3);
   if (!near.length) return null;
   let h = near.length > 1 ? '<h3 class="v-h">Also nearby</h3>' + near.slice(1).map((s) => stopCard(state, s, now, 1, false, guide)).join("") : "";
-  if (guide) h += '<p class="v-fine pt-walknote">Leave times use a walking estimate (80 m a minute) and live bus times. Allow extra time.</p>';
+  if (guide) h += '<p class="v-fine pt-walknote">Leave times use a walking estimate (80 m a minute) and the bus times shown. Allow extra time.</p>';
   return h;
 }
 
@@ -102,9 +104,9 @@ function soonList(state, now) {
   const soon = soonest(state, now), stale = isStale(state, now);
   if (!soon.length) return noService(state, now);
   return '<h3 class="v-h">Arriving soon</h3><div class="v-card">' + soon.map(({ id, a }) => {
-    const m = Math.max(0, minsUntil(a.t, now)), num = arrivalBusName(state, a);   // "Bus 2" on a line with several buses
-    const label = `Route ${nameOf(state, a.rid)}${num ? ", " + num + "," : ""} at ${state.stops[id]?.name || id}, ${m < 1 ? "arriving now" : "in " + m + (m === 1 ? " minute" : " minutes")}${stale ? ", estimate" : ""}`;
-    return `<button type="button" class="v-row" data-action="stop:open" data-id="${esc(id)}" aria-label="${esc(label)}">${routeChip(a.rid, state.routes)}<span class="v-grow"><span class="v-prim">${esc(state.stops[id]?.name || id)}</span><span class="v-sec">${esc((state.routes?.[a.rid]?.long || "") + (num ? " · " + num : ""))}</span></span>${etaBlock(a.t, { stale, now })}</button>`;
+    const num = arrivalBusName(state, a);   // "Bus 2" on a line with several buses
+    const label = `Route ${nameOf(state, a.rid)}${num ? ", " + num + "," : ""} at ${state.stops[id]?.name || id}, ${whenSay(a, now, stale)}`;
+    return `<button type="button" class="v-row" data-action="stop:open" data-id="${esc(id)}" aria-label="${esc(label)}">${routeChip(a.rid, state.routes)}<span class="v-grow"><span class="v-prim">${esc(state.stops[id]?.name || id)}</span><span class="v-sec">${esc(subText(state, a, num, now))}</span></span>${stationEta(a, { stale, now })}</button>`;
   }).join("") + "</div>";
 }
 

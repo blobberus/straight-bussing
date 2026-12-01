@@ -108,3 +108,22 @@ test("stop eta: the collapsed header names the next live time (an estimate gets 
   f.trips = f.trips.filter((t) => t.trip.route_id !== "R3");
   eq(metaStop(f, NOW), "", "a Scheduled time is not the next bus in the header");
 });
+
+test("nearby eta: compact rows say the kind in words; no leave time where no minutes are shown", async () => {
+  const { guidedRow, favoritesHTML, subText, whenSay } = await import("../js/ui/views/nearby-cards.js");
+  _resetEta();
+  const s = base(), now = NOW, txt = (h) => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent.replace(/\s+/g, " "); };
+  const near = guidedRow({ rid: "R1", t: now + 300, kind: "est", away: 1, vehicleId: "v1" }, s, now, 2);
+  ok(/est\./.test(txt(near)) && /Leave in 3 min, est\./.test(txt(near)), "an est. within 10 min keeps its leave time: " + txt(near));
+  const far = guidedRow({ rid: "R1", t: now + 1500, kind: "est", away: 3, vehicleId: "v1" }, s, now, 2);
+  ok(/3 stops away/.test(txt(far)) && /Not live/.test(txt(far)) && !/Leave/.test(txt(far)), "past 10 min: words, Not live, no leave time: " + txt(far));
+  eq(subText(s, { rid: "R1", t: now + 60, kind: "live" }, "Bus 2", now), "Red Line · Bus 2");
+  eq(subText(s, { rid: "R1", t: now + 300, kind: "est", away: 1 }, "Bus 2", now), "est. · Red Line, Bus 2", "one middle dot at most");
+  eq(subText(s, { rid: "R1", t: now + 300, kind: "est", away: 1 }, "", now), "est. · Red Line");
+  eq(whenSay({ t: now + 240, kind: "live" }, now, false), "in 4 minutes");
+  eq(whenSay({ t: now + 240, kind: "live" }, now, true), "in 4 minutes, estimate");
+  eq(whenSay({ t: now + 300, kind: "est", away: 1 }, now, false), "arrives in about 5 minutes, estimated");
+  // a favorite whose next "time" was Passio's filler: the filler never shows, the next real time does
+  const fav = favoritesHTML({ ...s, favStops: ["S2"] }, now);
+  ok(/in 4 minutes/.test(fav) && !/in 2 minutes/.test(fav), "R1's filler 2 min at Library is not the next bus; Blue Loop's live 4 min is");
+});
