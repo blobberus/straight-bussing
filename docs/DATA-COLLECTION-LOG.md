@@ -115,6 +115,76 @@ fields off.
   run's seed, health.py, db_audit.py, the data repo's sync.py, which skips any other header; test_merge's rotation
   test). Look at the first collect run after it.
 
+**4. Every line, Wed Nov 18 to Mon Nov 30** (DC-027 item 3's form). Per line: arrivals on the six full weekdays (Nov 18
+to 20, 23 to 25) against the sum of their same-weekday medians (the range of the daily ratios), weekends Nov 21, 22, 28
+and 29 the same way, Thanksgiving Thu/Fri; the stops logged against the timetable's stop list; the listed service
+before midnight with no bus of the line in the feed (5-min bins with a fresh report under the line's label, Nov 18 to
+29); Passio's times ("late" = the bus came more than 2 min earlier than the time shown 5 min ahead; all lines 4.8%
+before Oct 27 6 PM; at 2 min ahead 38% of buses came more than a minute earlier than shown, 5% before: DC-031's
+ground); buses driving another line than their label (DC-024's test, Nov 18 to 29: 12 episodes, 10.2 bus-hours; none
+Sun Nov 22, Mon Nov 23 or Thu Nov 26 to Sun Nov 29). Move In Charter did not run.
+
+| Line (route id) | What is wrong (Nov 18 to 30) | Since | Numbers | Status |
+|---|---|---|---|---|
+| 53rd Street Express (4346) | data complete; Passio's times late; no service Thanksgiving Thu/Fri; every 30 min Tue Nov 24 and Mon Nov 30 (alerts) | Oct 27 6 PM (late) | weekdays 2,447 (median 2,572; 0.78 to 1.04: Fri Nov 20 and Tue Nov 24 one bus), 16 of 16 stops; late 51%; no bus 60 to 105 min of the 745 listed each weekday; Mon Nov 30 first arrival 8:12 AM | Passio's side (late); the service cuts accepted (operator's alerts) |
+| Apostolic (5702) | data complete; no service Thu/Fri (medical center line) | | weekdays 1,579 (1,552), 10 of 10; Passio time 89% | fine |
+| Apostolic/Drexel (6126) | more rows than usual (5 buses where it usually runs 4); Friend Center/Metra's evening loop under its label three evenings; no service Thu/Fri | Oct 23 (DC-024, labels) | weekdays 4,714 (3,826; 1.05 to 1.39), 12 of 12; bus 4331 drove Friend Center/Metra's loop under this label Thu Nov 19 6 to 8:50 PM, Tue Nov 24 6:10 to 8:50 PM and Wed 6:10 to 7:20 PM (13 to 36 rows filed here each time) | wrong labels kept under Passio's label (`1d837ced`); the extra bus accepted |
+| Central (1078) | Passio's times late; one bus on the break weekends | Oct 27 6 PM (late) | weekdays 1,268 (1,258), weekends 974 (1,222: one bus Sun Nov 22, Sat Nov 28, Sun Nov 29), Thu/Fri 220 / 225 (ran as usual), 14 of 14; late 61% | Passio's side (late); break service accepted |
+| Downtown Campus Connector (5704) | four downtown stops without a time; Passio's times late; about 17 lasting bus drops a weekday (checked: real); no service Thu/Fri | Oct 27 6:30 PM (stops), Oct 27 6 PM (late) | weekdays 3,478 (3,090), 14 of 14; Gleacher Center, River East, Randolph & Michigan, Michigan & Roosevelt: a time on 59 of 1,020 non-`gps` rows (5.8%; the other 10 stops 83 to 99%); late 35%; no bus 80 to 115 min of the 1,050 listed; lasting drops in `bus_changes.csv` Nov 2 to 20: 16.9 a weekday (Red Line/Arts Block 4.8, Apostolic/Drexel 3.6, every other line under 2). Thu Nov 19: 11 buses over the day, 7 at once in the morning and 3 by 1 PM (drops 9:55 AM to 1 PM), the wind-down 6:45 to 10:24 PM; 16 adds and 14 lasting drops, two buses back after about 2 h. That is the operator's relay service (peak buses leaving, buses moving between lines), not a detection artifact: a lasting drop is a bus that logged no arrival on the line for 30 min after it left the feed | Passio's side (stops, late; `docs/PASSIO-FEED-ISSUES.md`); drops accepted (real) |
+| Drexel (5701) | data complete; Fri Nov 20 one bus; no service Thu/Fri | | weekdays 1,044 (1,114; Fri Nov 20 101 of 160), 7 of 7 | fine |
+| East (1077) | Passio's times late; one bus on the break weekend | Oct 27 6 PM (late) | weekdays 1,161 (1,052), weekends 797 (1,018: one bus Sat Nov 28, from 4:36 PM), Thu/Fri 211 / 210 (ran), 13 of 13; no bus 110 min Fri Nov 20; late 47% | Passio's side (late); break service accepted |
+| Friend Center/Metra (5700) | data complete; its evening loop under Apostolic/Drexel's label three evenings; listed every weekend, never runs then | DC-027 (label); timetable | weekdays 2,080 (1,982), 12 of 12, Passio time 94%; no bus of the line 165 and 175 min Thu Nov 19 and Tue Nov 24 (its loop driven as Apostolic/Drexel); weekends 850 to 955 of the 955 listed minutes with no bus, as every weekend; no service Thu/Fri | labels kept (`1d837ced`); weekend listing accepted (Passio's timetable) |
+| Midway Metra (5703) | data complete; Passio's share lower Thanksgiving week | | weekdays 2,953 (2,600), 14 of 14; Passio time 78 / 68 / 69% Mon to Wed Nov 23 to 25 (89 to 96% the other days; DC-031); late 20%; no bus 25 to 115 min of the 580 listed; no service Thu/Fri | Passio's side (DC-031) |
+| North (1075) | Passio's time on about half to two thirds of its rows; every 30 min Nov 17 to 19 evenings (alert) | Oct 27 | weekdays 589 (595), weekends 488 (437), Thu/Fri 99 / 103 (ran), 7 of 7; Passio time 57% (median 67%; 81 to 100% before Oct 27) | Passio's side (DC-031) |
+| Red Line/Arts Block (5699) | data complete; no service Thu/Fri | | weekdays 3,566 (3,415), 11 of 11; `gps` rows 100 to 287 a day (Wed Nov 25 287 of 610) | fine |
+| Regents Express (5715) | its namesake stop now logged every service day; Fri Nov 20 a short evening; no service Thu/Fri (not named in the alert) | | weekdays 293 (270), 7 of 7; Regents Park Apartments 4 to 8 rows a day, all `approach` (DC-030); Fri Nov 20 28 rows, first 6:44 PM (no bus 80 of the 220 listed min) | stop **fixed** (DC-030 holds); the rest accepted |
+| South (1076) | Logan Center now logged every day; two listed stops driven on four days only; no evening under another label in the window | | weekdays 1,189 (1,082), weekends 877 (811), Thu/Fri 202 / 228 (ran); Logan Center 4 to 16 rows a day (112 `approach` rows in all, DC-030); Stony Island Parking Lot and 59th St & Metra 8 to 14 rows on Sun Nov 22, Wed Nov 25, Fri Nov 27 and Sat Nov 28, none on the other days (none on the reference days either: a variant few trips drive); 14 or 16 of 16 | Logan Center **fixed** (DC-030); the variant accepted |
+| South Loop Shuttle (5716) | Fridays and Saturdays only; short on the break | | Fri Nov 20 29 (30), Sat Nov 21 19 and Sat Nov 28 23 (31; no bus 145 and 70 of the 360 listed min), Fri Nov 27 4 rows, all after midnight (no bus of the line before midnight) | break service accepted |
+
+**5. Thanksgiving Break, the first holiday period in the data: the operator cut service as announced; nothing lost.**
+- The operator's alert (first seen Mon Nov 23 7:39 AM, active 8:30 AM to Sat 12:00 AM): "Due to the upcoming
+  Thanksgiving Holiday on Thursday 26 and Friday 27, no medical center shuttles will be in service. Also the Midway
+  Metra, 53rd Street Express, Downtown Campus Connector, and Redline/Arts routes, will not be in service. The evening
+  NightRide shuttles will run reduced service, with a frequency of every 30 minutes." (plus CTA 171 / 172 on a holiday
+  schedule, 192 not on Thursday). The NightRide alert ("every 30 minutes for the entire evening") ran every evening
+  Mon to Fri.
+- What ran: Mon to Wed Nov 23 to 25 full weekday service on break days (13 lines, 4,535 / 4,306 / 4,466 arrivals, each
+  above its weekday median). Thu and Fri only the night lines Central, East, North and South, each about its usual
+  evening (Central 220 / 225, East 211 / 210, North 99 / 103, South 202 / 228), plus South Loop Shuttle late Friday:
+  732 and 770 arrivals, weekend-sized. No bus of Apostolic, Drexel, Apostolic/Drexel, Friend Center/Metra (the medical
+  center lines), Midway Metra, 53rd Street Express, the Connector or Red Line/Arts Block in the feed either day, and none
+  of Regents Express, which the alert did not name. Sat and Sun the weekend lines, Central and East with one bus each
+  (Saturday from about 4:30 PM). Low Thursday and Friday rows are the cut service, not a collection problem.
+- The gate: Passio's timetable has no exception for the break (calendar_dates.txt holds only Jan 1, 2025), so on Thu
+  and Fri it still listed the weekday lines. The gate collected from 45 min before each listed start and stopped 30 min
+  after with no bus, then idled (Thu: 6 runs stopped early, 4 idle runs, 3 stand-downs; logging 1,570 min Thu and 1,620
+  Fri against 2,115 to 2,590 on the weekdays): a little runner time, no row lost, and collecting at once when the night
+  lines started. The app showed those lines as "Scheduled, no live location" (`core/operating.js`) with the operator's alert
+  in full, which is what told riders. Passio will likely publish no exception for the winter break either (Sat Dec 12
+  to Sun Jan 3): the same then.
+- The calendar: `data/calendar.json` marks Sat Nov 21 to Sun Nov 29 a break and Thu Nov 26 a holiday, so health.py and
+  db_audit.py left the cut lines alone (no false alarm), and every forecast-table row carries it (`cal_regime`:
+  break / holiday) for the models; nothing in the models was changed. The pause was too wide: it skipped the
+  duplicate, missing-id and Passio-share checks too (item 11, fixed).
+
+**6. The timetable does not expire on Dec 1 (rider safety: checked first).** DC-029 read "Passio's feed is valid Oct 31
+to Dec 1" from `gtfs_versions.csv`'s `feed_end`. That is feed_info.txt's `feed_end_date`, which Passio rewrites every day
+(yesterday to about 30 days ahead: Nov 30's zip says Nov 29 to Dec 30) while the timetable stays the same (content
+version `708be9d370e2`, unchanged since Nov 1; today's zip hashes the same), and `gtfs_versions.csv` keeps the first
+zip's dates of a version. The service calendars themselves (calendar.txt) run from Jan 1, 2025 to Dec 31, 2027.
+- The website: the Pages deploy rebuilds web/data from Passio's zip every day (all 10 days succeeded except Mon Nov 23,
+  a GitHub artifact error; the next day's deploy fixed it), so the live `service.json` and `timetable.json` say Nov 29
+  to Dec 30 (built 4:36 PM Monday). The web and the iPhone app (Kit `Timetable`) use the feed's end only to add "This
+  date is outside the published timetable, so the regular weekly pattern is used" in Leave at and Lines by Time;
+  nothing reads it to say "no service" or "not running today". Kit `Schedule` and `core/schedule.js` use the weekly
+  hours and calendar exceptions only. The iPhone app downloads the same files daily; its bundled copy (the committed
+  web/data, built Nov 9, feed end Dec 9) would only add that note after Dec 9.
+- The collector's gate (`service_gate.py`) reads the weekly hours and exceptions, never the feed's end, and the live
+  feed decides anyway.
+- So nothing within the next 14 days could show riders a wrong "no service". The real gap is the one in item 5:
+  breaks are not in Passio's timetable.
+- `DATA.md` now says what `feed_end` means (`ec4cea09`).
+
 ### DC-031 Passio fills about half its trip update times with the previous stop's time + 2 s since Oct 27, 5:38 PM (Passio's side; app fixed 2026-11-20); the same change left the stop just ahead out of many updates, so fewer arrivals have a Passio time (not a collector error)
 
 Owner (2026-11-20): "The upcoming arrivals seem to be broken when looking at individual routes ... Shouldn't each
