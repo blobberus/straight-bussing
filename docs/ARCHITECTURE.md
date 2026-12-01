@@ -1766,6 +1766,65 @@ sb-v2-97).
     holiday and extra-service notes, 320 px at 200%), e2e-hourly.js (the real app: open, Weekend, Back, collapsed
     again), data-state.js (store.freq), Kit HeadwayTests (the same cases, golden rows + probes). sw `sb-v2-149`.
 
+## Station times (2026-11-20, owner: "The upcoming arrivals seem to be broken when looking at individual routes. Additionally, how does the bus schedule work? Shouldn't each statement [station] have a predicted arrival time when viewing it?")
+- *What was broken:* Passio's tripUpdates give most stops a filler time, the previous listed stop's time + 2 s (sometimes
+  3): about 55% of the rows since Oct 28 (8 to 11% before; docs/DATA-COLLECTION-LOG.md DC-031, docs/PASSIO-FEED-ISSUES.md
+  section 2). A route page showed the same "10 min" at 14 stops in a row; a line with no trip update (Red Line/Arts
+  Block that day) showed nothing at all.
+- *Filler rule* (core/eta.js `markFiller`, FILLER_S = 3): in one trip update, in listed order, an entry 0 to 3 s after the
+  previous listed entry's time is filler; the head of a run stays live. data/live.js parseTrips marks it (`u.filler`).
+  Everything that SHOWS a time skips it (core/arrivals.js arrivalsFor, notify.js, planner.js, tripprogress.js, eta.js);
+  operating.js and idle.js ("does the trip go on") keep counting it.
+- *Lead decision (2026-11-30):* planner.js and notify.js keep Passio's non-filler times as they are, including a trip's
+  time at a stop the bus already passed (stop_sequence below the bus's current_stop_sequence). They err early there,
+  the safe side for a rider. The behind-the-bus rule ("never an anchor, its arrival row dropped") applies only in
+  core/eta.js busTimes / stationTimes, i.e. the station lists below.
+- *Three kinds, one set of words* (core/eta.js `timeWords`, `ETA_WORDS`; iOS Kit StationTimes the same strings):
+  - live: a real Passio time: "3 min", "Now" under a minute, "~3 min" while the feed is stale; said "in 3 min".
+  - est: from where a bus of the route is and the timetable's ride times between stops (data/segments.json through
+    core/predict.js, `defaultRide`), scaled to that bus's own live times where it has them (busTimes on
+    core/tripprogress.js stopTimes + matchTimes), one lap ahead at most: "~5 min" with "est." (never "Now"); said "in
+    about 5 min, estimated". More than EST_MAX_MIN (10) minutes ahead no minutes: "3 stops away" / "1 stop away" /
+    "Heading here" (`awayWords`) with "Not live"; said "next bus is 3 stops away, not live" (RouteKnower E33 / E34: the
+    estimate beats the filler at 1 to 10 min ahead, not further).
+  - sched: no bus of the route can give a time there and the route is scheduled now (core/schedule.js isScheduledNow):
+    the timetable's next time at the stop (`scheduledAt` on data/timetable.json): "6:01 PM" with "Scheduled"; said
+    "scheduled 6:01 PM, not live". A closed route keeps no times.
+  An estimate is always labeled in words (ship checklist 2); est., Not live and Scheduled times use the secondary label
+  color, the words carry the kind (never color alone).
+- *Route page* (ui/views/route.js `stationTime`, `stationSay`, `stationFoot`): each station one time: the route's next
+  (stationTimes: live, else the est. of a bus of the route), else Scheduled; under the time "est. · Bus 2" on a line
+  with several buses (one middle dot at most). A picked bus (store.busId) shows its own times for one lap (busTimes)
+  and its own later live times past that lap (its next trip), never another bus's or the timetable's ("no prediction
+  for Bus 2"). The footer explains each mark shown: only live "Times are live predictions. Bus positions are
+  approximate."; otherwise ETA_NOTES.live ("Unmarked times are live predictions. ...") + ETA_NOTES.est / .sched; a
+  stale feed's note replaces the first sentence. css: views.css `.v-tleta.is-far` (words at the row detail size).
+- *Stop page* (ui/views/stop.js `stopRows`): stationTimes for the visible routes + a Scheduled row for each visible route
+  scheduled now that no bus gives a time here, by time; `core/eta.js stationList`: an estimate past 10 min only for a
+  route with no sooner time in the list (a line with four buses shows one "stops away" row, not four). The row says
+  its kind in the Live label's place ("est. · Bus 2", "Not live", "Scheduled"); a line under the list explains the
+  marks (`.v-etanote`); only Scheduled times: `SCHED_ONLY_NOTE` ("No bus is sending a live time here, so we can't
+  confirm the scheduled times. Call 773.702.8181 before you rely on them.") and the no-bus help when nothing reports;
+  a feed outage keeps "Live times unavailable" first. The collapsed header shows the next live or est. time (est.
+  gets "est.", never the live dot; a Scheduled or far time: none).
+- *Current trip* (ui/views/nearby-cards.js `nearbyRows`, `subText`, `whenSay`): stop cards, Favorites, Arriving soon: live
+  and est. rows (stationTimes + stationList), "est. · Midway Metra, Bus 2"; an estimate past 10 min gets no leave time
+  (guidedRow). No Scheduled times on this tab: the timetable never loads for it, so first paint never waits on it.
+- *My Routes:* the favorite rows the same as Current trip; a saved route's "next at your nearest stop" says "~5 min
+  est." for an estimate and nothing past 10 min.
+- *Bus menu:* its own busTimes, see "Bus menu (2026-11-20)".
+- *Shared row parts* (ui/components.js): `stationEta` (the time slot: etaBlock for live, `.eta.est` / `.eta.far` /
+  `.eta.clock.sched`), `kindTag` (the words), `stationWhen` (screen readers); `arrivalRow` takes rows with `kind`.
+  css: components.css `.eta.est`, `.eta.sched`, `.eta.far`; views.css `.v-schednote`.
+- *The timetable:* `store.timetable` (data/timetable.js `watchTimetable`, main.js): loaded the first time a route or stop
+  page opens (TIMETABLE_VIEWS), never at boot; a failed load is tried again on the next such page; the page fills in
+  its Scheduled times when it arrives.
+- Tests: core.test.html (core-eta.js: filler, busTimes, stationTimes, scheduledAt, words, stationList), route.test.html
+  (route-eta.js: filler never live, est., far words, Scheduled only while scheduled now, picked bus, stale, footer,
+  words), views.test.html (views-eta.js: stop rows, Scheduled, the only-Scheduled note, row parts, Current trip rows,
+  My Routes favorites), data.test.html (data-timetable.js watchTimetable, data-state.js store.timetable), e2e.js (no
+  timetable at boot; a stop page loads it). iOS: Kit StationTimes (24086ee9) and the views (ios-eta2, ios/README.md).
+
 ## Bus menu (2026-11-20, owner: "There should be an ability for the user to click a particular bus on the map which will show its next stop, line, and schedule. In this menu, at the bottom should be report and feedback: this button should eventually link to a google form where I can collect feedback data but for now gray this button out and keep the feature functionality and how it should work within the github info.")
 - *Open:* a tap on a bus badge (main.js `onBusTap` > `openBus`) opens the bus menu, view `bus` (ui/views/bus.js, registered
   with `detent: "half"` = the sheet keeps its state, and `replaceSelf`); before it opened the route page with that bus
