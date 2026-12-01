@@ -67,6 +67,11 @@ def each_run_problem_is_named():
     assert "run:schema" in p and "header.timestamp" in p["run:schema"] and not ok
     p, ok = H.check_run({**BASE, "rows": 0, "bus_polls": 300})
     assert "run:norows" in p and not ok
+    # DC-032: a bus parked on a trip at a stop (Nov 25, 2026, 420 polls) is in service but drives past no stop
+    p, ok = H.check_run({**BASE, "rows": 0, "bus_polls": 420, "moving_polls": 0})
+    assert "run:norows" not in p and ok, p
+    p, ok = H.check_run({**BASE, "rows": 0, "bus_polls": 420, "moving_polls": 300})
+    assert "run:norows" in p and "300 polls" in p["run:norows"] and not ok, p
     p, ok = H.check_run(dict(BASE), merge_outcome="failure")
     assert "run:push" in p and not ok
     p, ok = H.check_run({**BASE, "errors": 500, "first_error": "detector update: KeyError"})

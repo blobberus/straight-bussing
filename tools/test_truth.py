@@ -1227,7 +1227,7 @@ def a_feed_in_another_shape_is_counted_not_read_as_no_buses():
             pass
     s = TL.poll(tr, W(), T0, err, get=lambda name: feeds[name])
     assert err.schema == 2 and err.fetch == 0 and "tripUpdates" in err.schema_first, (err.schema, err.schema_first)
-    assert s == {"veh": 0, "trip": 0, "fresh": 0, "live": 0}, s
+    assert s == {"veh": 0, "trip": 0, "fresh": 0, "live": 0, "_live_pos": []}, s
     feeds["vehiclePositions"] = {"header": head, "entity": [veh]}
     feeds["tripUpdates"] = {"header": head, "entity": []}
     TL.poll(tr, W(), T0 + 10, err, get=lambda name: feeds[name])
@@ -1261,7 +1261,23 @@ def only_buses_near_their_own_route_count_as_in_service():
     assert s["fresh"] == 1 and s["live"] == 0, s
     feeds["vehiclePositions"]["entity"].append(ent(near))
     s = TL.poll(Tracker(st), W(), T0, TL.Errors(out=open(__import__("os").devnull, "w")), get=lambda n: feeds[n])
-    assert s["live"] == 1, s
+    assert s["live"] == 1 and s["_live_pos"] == [("V1", near["lat"], near["lon"])], s
+
+
+@test
+def a_bus_parked_at_a_stop_is_in_service_but_not_moving():
+    """DC-032: on Nov 25, 2026 bus 4331 stood on a trip near a stop of its own route from 12:30 to 3:38 AM; its run's 420
+    polls with no row reopened the health issue ("the detector may be broken"). Moving counts only buses that moved
+    MOVED_M from where the run first saw them; the status file's moving_polls (health.py) uses it."""
+    import truth_logger as TL
+    m = TL.Moving()
+    jitter = [("P", LAT + k * 0.00005, LON0) for k in range(4)]                  # up to 17 m of GPS jitter
+    assert not any(m.see([p]) for p in jitter)
+    assert not m.see([("V", LAT, LON0)])                                         # a second bus, first seen here
+    assert not m.see([("V", LAT, LON0 + STEP * 0.5), jitter[0]])                 # about 125 m: not yet
+    assert m.see([("V", LAT, LON0 + STEP)])                                      # about 250 m east: moving
+    assert m.see([("V", LAT, LON0), jitter[0]])                                  # once moved, it counts back home too
+    assert not m.see([jitter[1]]) and not m.see([])
 
 
 @test
@@ -1288,9 +1304,9 @@ def the_status_file_reports_outages_and_polls_with_buses():
                        capture_output=True, text=True, timeout=60)
     assert status.exists(), r.stderr[-800:]
     s = json.loads(status.read_text(encoding="utf-8"))
-    for k in ("bus_polls", "max_fail_s", "fail_spans", "schema_errors", "schema_first"):
+    for k in ("bus_polls", "moving_polls", "max_fail_s", "fail_spans", "schema_errors", "schema_first"):
         assert k in s, (k, s)
-    assert s["bus_polls"] == 0 and s["fetch_errors"] == 2 and s["schema_errors"] == 0, s
+    assert s["bus_polls"] == 0 and s["moving_polls"] == 0 and s["fetch_errors"] == 2 and s["schema_errors"] == 0, s
     assert s["max_fail_s"] >= 0 and s["fail_spans"] == [], s          # one failed poll: not a 2-min stretch
 
 

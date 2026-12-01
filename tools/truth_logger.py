@@ -147,12 +147,14 @@ def feed_shape(feed, kind):
 
 
 IN_SERVICE_M = 600      # a bus this close to a stop of its own route counts as in service (health.py "buses but no rows")
+MOVED_M = 150           # ... and as moving once it is this far from where the run first saw it (GPS jitter: about 20 m)
 
 
-def in_service(st, reps, head):
+def in_service(st, reps, head, pos=None):
     """How many reports are fresh (at most 5 min old by the feed's clock) and within IN_SERVICE_M of a stop of their own
     route. A bus Passio still lists on a trip while it drives to the garage after service is neither (2026-11-02: three
-    buses 3 km from any stop, 00:13 to 00:37, made the first "buses but no rows" alert a false one)."""
+    buses 3 km from any stop, 00:13 to 00:37, made the first "buses but no rows" alert a false one). pos: a list that
+    gets (vehicle, lat, lon) of each one counted (Moving)."""
     n = 0
     for r in reps:
         try:
@@ -162,9 +164,28 @@ def in_service(st, reps, head):
             stops = [st.stops[s] for s in st.route_stops.get(str(r.get("route")), []) if s in st.stops]
             if any(L.hav_m(lat, lon, s["lat"], s["lon"]) <= IN_SERVICE_M for s in stops):
                 n += 1
+                if pos is not None:
+                    pos.append((str(r.get("veh")), lat, lon))
         except (KeyError, TypeError, ValueError):
             continue
     return n
+
+
+class Moving:
+    """Which in-service buses moved MOVED_M from where this run first saw them. A bus parked on a trip at a stop of its
+    own route counts as in service but drives past no stop: on Nov 25, 2026 one (4331, labeled Apostolic/Drexel) stood
+    near 57th and Ellis from 12:30 to 3:38 AM, and its run's 420 polls with no row reopened the health issue as "the
+    detector may be broken" (DC-032). see(pos) -> True when one of the buses in pos has moved."""
+
+    def __init__(self):
+        self.first, self.moved = {}, set()
+
+    def see(self, pos):
+        for veh, lat, lon in pos:
+            p0 = self.first.setdefault(veh, (lat, lon))
+            if veh not in self.moved and L.hav_m(lat, lon, p0[0], p0[1]) >= MOVED_M:
+                self.moved.add(veh)
+        return any(v in self.moved for v, _, _ in pos)
 
 
 def feed_summary(feed):
@@ -305,7 +326,9 @@ def poll(tr, w, now, err, get=fetch, raw=None, pred_count=None, changes=None):
         except (TypeError, ValueError):
             head = 0
         try:
-            summary["live"] = in_service(st, reps, head)
+            pos = []
+            summary["live"] = in_service(st, reps, head, pos)
+            summary["_live_pos"] = pos           # for Moving; "_" keys stay out of the status line
         except Exception as ex:
             err("in-service count", ex)
     return summary
@@ -574,6 +597,7 @@ def main():
     end = time.time() + a.duration if a.duration else None
     started, polls, summary = time.time(), 0, {}
     bus_polls, fail_since, fail_spans, max_fail = 0, None, [], 0.0   # health.py: outages and "buses but no rows"
+    moving, moving_polls = Moving(), 0           # ... counting only buses that moved (a parked one logs no row)
     act, idle_stop, gate_at, pcount = None, None, started + 60, None
     held_since, held_why = None, None            # past --duration because no other run logs yet (--hold-file)
     if a.stop_when_idle or a.live_file:          # an unreadable schedule or a gate bug only costs the early stop
@@ -596,6 +620,11 @@ def main():
                 summary = s
                 if (s["live"] if "live" in s else (s.get("fresh") or 0)) > 0:   # a bus in service, not one going home
                     bus_polls += 1
+                try:
+                    if moving.see(s.get("_live_pos") or ()):
+                        moving_polls += 1
+                except Exception as ex:
+                    err("moving count", ex)
                 if fail_since is not None:           # a stretch with no readable vehicle feed ended
                     max_fail = max(max_fail, t0 - fail_since)
                     if t0 - fail_since >= 120 and len(fail_spans) < 20:
@@ -622,7 +651,7 @@ def main():
                 except Exception as ex:
                     err("idle check", ex)
             if polls % 6 == 0:
-                feed_txt = " ".join(f"{k}={v}" for k, v in summary.items())
+                feed_txt = " ".join(f"{k}={v}" for k, v in summary.items() if not k.startswith("_"))
                 bad = (f" errors={err.proc}" if err.proc else "") + (f" fetch_errors={err.fetch}" if err.fetch else "")
                 if alerts is not None:
                     bad += f" alerts={alerts.in_feed}" + (f" alert_fails={alerts.fetch_errors + alerts.errors}"
@@ -671,7 +700,8 @@ def main():
                      "pred_updates": plog.n if plog else None, "idle_stop": idle_stop,
                      "last_bus": act.last_bus if act else None,
                      "bus_changes": changes.n if changes is not None else None,
-                     "bus_polls": bus_polls, "max_fail_s": int(max_fail), "fail_spans": fail_spans,
+                     "bus_polls": bus_polls, "moving_polls": moving_polls,
+                     "max_fail_s": int(max_fail), "fail_spans": fail_spans,
                      "schema_errors": err.schema, "schema_first": err.schema_first,
                      "held_s": int(time.time() - held_since) if held_since is not None else 0, "hold_why": held_why,
                      **(al or {})}),

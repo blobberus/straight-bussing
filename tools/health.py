@@ -152,8 +152,8 @@ def check_run(status, log_outcome="success", merge_outcome="success", code="main
         if int(s.get("schema_errors") or 0) > 10:
             p["run:schema"] = (f"Passio's feed came in an unexpected shape in {s['schema_errors']} reads: {s.get('schema_first')}. "
                                "Buses may read as missing; check tools/truth_logger.py reports() against the feed.")
-        if int(s.get("bus_polls") or 0) >= 180 and int(s.get("rows") or 0) == 0:
-            p["run:norows"] = (f"Buses were in the feed for {s['bus_polls']} polls but the run logged no arrival ({url}): the "
+        if busy_polls(s) >= 180 and int(s.get("rows") or 0) == 0:
+            p["run:norows"] = (f"Buses were in the feed for {busy_polls(s)} polls but the run logged no arrival ({url}): the "
                                "detector or the stop data (web/data) may be broken.")
         if int(s.get("errors") or 0) > 100:
             p["run:errors"] = f"{s['errors']} processing errors in one run; first: {s.get('first_error')} ({url})."
@@ -168,8 +168,15 @@ def check_run(status, log_outcome="success", merge_outcome="success", code="main
     healthy = (code == "main" and s is not None and log_outcome == "success" and merge_outcome == "success"
                and int(s.get("polls") or 0) >= 30 and int(s.get("fetch_errors") or 0) < int(s.get("polls") or 0)
                and int(s.get("schema_errors") or 0) == 0 and int(s.get("errors") or 0) <= 100
-               and not (int(s.get("bus_polls") or 0) >= 60 and int(s.get("rows") or 0) == 0))
+               and not (busy_polls(s) >= 60 and int(s.get("rows") or 0) == 0))
     return p, healthy
+
+
+def busy_polls(s):
+    """Polls with a bus in service that the detector should have logged: moving_polls (a bus that moved 150 m since the
+    run first saw it; a bus parked on a trip at a stop logs no row, DC-032), bus_polls from a logger before it."""
+    n = s.get("moving_polls")
+    return int((s.get("bus_polls") if n is None else n) or 0)
 
 
 def read_rows(gt_dir, since):
