@@ -248,7 +248,9 @@ but no longer by the data gap check.
   8e1fa773` (the last on Nov 20), never refused; main = tag until Mon 5:50 PM. Main's `3a031db0` (DC-031's agent) then
   changed `.github/workflows/collector-tests.yml`, so the first run on newer code that finds main moved past its own
   commit takes the workaround path for the first time (DC-028, a commit with main's files and the old tag's `.github/`):
-  **watch** (the recheck below says what happened).
+  **watch**. The first run on newer code is `46544893071` (6:24 PM, on `4a16f809`, with items 8 to 10's changes; its
+  pre-flight self-test passed on main's code), ending about 7:35 PM: its "collector-ok" line says whether GitHub took the
+  move.
 - Collector tests (`collector-tests.yml`): green on every push since Nov 18 (Nov 20 `0acfb3a0`; today's, the last on
   `ec4cea09`; several cancelled by a newer push).
 - Site: every daily Pages deploy succeeded except Mon Nov 23 ("Fetching artifact metadata failed", GitHub's side; the
