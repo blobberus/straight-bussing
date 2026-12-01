@@ -208,14 +208,14 @@ def check_data(rows, now, days_back=2, refs_days=28, calendar=None):
     p = {}
     for k in range(days_back, -1, -1):
         d = today - timedelta(days=k)
-        reg = regime(d, calendar)
-        if reg in ("break", "holiday"):
-            continue                            # reduced service is normal then; the checks would cry wolf
+        # reduced service is normal on break and holiday days: the gap, volume and route checks would cry wolf, so only
+        # the row checks below run then (the 3-week winter break would otherwise go unchecked, DC-032)
+        quiet = regime(d, calendar) in ("break", "holiday")
         refs = [today - timedelta(days=j) for j in range(k + 1, k + 1 + refs_days)]
         refs = [x for x in refs if day_type(x) == day_type(d) and by_day.get(x) and regime(x, calendar) not in ("break", "holiday")]
         mine = by_day.get(d, [])
         finished = k > 0
-        if len(refs) >= 3:
+        if len(refs) >= 3 and not quiet:
             # gaps: normally busy 10-minute slots with no arrival on any route
             busy_share = Counter()
             for x in refs:

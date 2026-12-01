@@ -151,6 +151,14 @@ def breaks_and_holidays_pause_the_data_checks():
     assert H.check_data(rows, at(date(2026, 11, 25), 12), calendar=cal) == {}
     p = H.check_data(rows, at(date(2026, 11, 25), 12), calendar={})
     assert any(k.startswith("data:volume:2026-11-24") for k in p), p   # without the calendar it would alarm
+    # DC-032: the row checks still run on break days (the winter break is three weeks): a thin break day is fine,
+    # duplicates and rows without ids are not
+    brk = date(2026, 11, 24)
+    r = day_rows(brk, routes=("East",), every=600)
+    r += [(r[0][0] + 30, "East", r[0][2], r[0][3], "transition", True, True)]      # a duplicate
+    r += [(r[1][0] + 1, "East", "", "S1", "transition", True, False)]              # no bus id
+    p = H.check_data(rows + r, at(date(2026, 11, 25), 12), calendar=cal)
+    assert set(p) == {"data:dups:2026-11-24", "data:fields:2026-11-24"}, p
 
 
 @test
