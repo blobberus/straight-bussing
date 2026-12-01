@@ -7,9 +7,15 @@ import StraightBussingKit
 /// schedule changes incl. this route's service alerts, scheduled buses by hour). While the route is closed (Kit
 /// `RouteText.closed`: no bus running and not scheduled now) "Hours & service" comes before the stops (owner 2026-10-27,
 /// web route.js routeClosed) and before the no-bus help numbers (owner 2026-10-29); open routes keep the help first.
-/// Two or more buses are "Bus 1", "Bus 2" (Kit `BusNumbers`, owner 2026-10-30, web core/busnum.js): tapping a bus (here
-/// or on the map) picks it and each station shows that bus's own time ("Showing Bus 2's times", "Show the next bus at
-/// each stop" or tapping its row again clears it; leaving the page or the map no longer drawing the bus too).
+/// Two or more buses are "Bus 1", "Bus 2" (Kit `BusNumbers`, owner 2026-10-30, web core/busnum.js): tapping a bus here
+/// (or See the whole route in its bus menu) picks it and each station shows that bus's own time ("Showing Bus 2's
+/// times", "Show the next bus at each stop" or tapping its row again clears it; leaving the page or the map no longer
+/// drawing the bus too).
+/// A time at every station (owner 2026-11-20: "Shouldn't each station have a predicted arrival time when viewing it?";
+/// web route.js stationTime, Kit `StationTimes.stationTime`): a live Passio time ("3 min"; Passio's filler never counts),
+/// else an estimate from where a bus of the route is ("~5 min" over "est."; past 10 min "3 stops away" over "Not live"),
+/// else, while the route is scheduled now, the timetable's next time there ("1:15 PM" over "Scheduled"). A picked bus:
+/// only its own times. The footer explains each mark shown (`RouteText.stationFoot`). A closed route keeps no times.
 struct RouteDetailView: View {
     @Environment(AppModel.self) private var model
     let rid: String
@@ -48,6 +54,8 @@ struct RouteDetailView: View {
         let drawnPick = model.selectedBus.flatMap { s in s.rid == rid ? model.mapBuses.first { $0.rid == rid && $0.id == s.vehicleId } : nil }
         let sel: (vid: String, name: String)? = drawnPick.map { ($0.id, BusNumbers.name(number: nums[$0.id], label: $0.label)) }
         let closed = RouteText.closed(running: n, service: svc, rid: rid, now: model.now)
+        let cells = model.liveLoaded && !ids.isEmpty ? stationCells(ids: ids, pick: sel) : []
+        let kinds = Set(cells.compactMap { c in c.shown.flatMap { w in c.row.map { w.far ? "far" : $0.kind.rawValue } } })
         let schedule = RouteScheduleView(rid: rid, day: Self.localDay(model.now), t: model.now, alertIds: routeAlerts.map(\.id),
                                          version: model.staticVersion).equatable()
         return ScrollView {
@@ -137,13 +145,14 @@ struct RouteDetailView: View {
                         Text(BusNumbers.countNote).font(.footnote).foregroundStyle(Palette.text2)
                     }
                     SectionTitle(text: "Stops")
-                    Card { stopTimeline(ids: ids, loop: loop, spots: spots, color: Color(hex: r.color), route: r, pick: sel) }
+                    Card { stopTimeline(ids: ids, loop: loop, spots: spots, color: Color(hex: r.color), route: r, pick: sel, cells: cells) }
                     if loop, let first = ids.first {
                         Label("Loop: continues to \(model.staticData.stops[first]?.name ?? first)", systemImage: "arrow.triangle.2.circlepath")
                             .font(.footnote).foregroundStyle(Palette.text2)
                     }
                     if model.liveLoaded {
-                        Text(LiveText.staleNote(model.staleLevel, "Times and bus positions may be off.") ?? "Times are live predictions. Bus positions are approximate.")
+                        // one sentence per mark shown: "Unmarked times are live predictions. ..." + est. / Scheduled (web stationFoot)
+                        Text(RouteText.stationFoot(kinds, stale: LiveText.staleNote(model.staleLevel, "Times and bus positions may be off.")))
                             .font(.footnote).foregroundStyle(Palette.text2)
                     }
                 }
@@ -162,22 +171,61 @@ struct RouteDetailView: View {
         model.activeAlerts.filter { Arrivals.alertRouteIds($0, routes: model.staticData.routes).contains(rid) }
     }
 
-    /// `pick`: the picked bus (key + name); each station then shows only its own time (`BusNumbers.busArrival`).
+    /// One station's time on the route page and its words (`StationTimes.words`); nil = no time.
+    struct StationCell {
+        var row: StationTimes.StationTime?
+        var shown: StationTimes.Shown?
+    }
+
+    /// A time at every station, in `ids` order (web route.js stationTime per station): a picked bus's own times only (its
+    /// `busTimes` for one lap, then its own later live times; a picked bus missing from the feed: none); else the route's
+    /// next (live, else a bus's est.), else while the route is scheduled now the timetable's (Scheduled).
+    func stationCells(ids: [String], pick: (vid: String, name: String)?) -> [StationCell] {
+        let S = model.staticData, now = model.now, ride = model.stationRide, stale = model.isStale
+        var L = model.stationLive
+        L.buses = L.buses.filter { $0.trip.routeId == rid }   // only this route's buses give its times (the same rows, less work)
+        let picked = pick.flatMap { BusMenu.bus(L, key: $0.vid) }
+        if pick != nil && picked == nil { return ids.map { _ in StationCell() } }
+        let laps = StationTimes.laps(S, L, now: now, ride: ride)
+        let own = picked.map { StationTimes.busTimes(S, L, bus: $0, now: now, ride: ride) }
+        let sched = picked == nil && Schedule.isScheduledNow(S.service, rid, now) == true   // a closed route keeps no times
+        let inst = sched ? StationTimes.scheduledInstances(S.timetable, rid: rid, now: now) : nil
+        return ids.map { id in
+            let row = StationTimes.stationTime(S, L, rid: rid, stopId: id, now: now, picked: picked, own: own, sched: sched,
+                                               ride: ride, laps: laps, instances: inst)
+            return StationCell(row: row, shown: row.flatMap { StationTimes.words($0, now: now, stale: stale) })
+        }
+    }
+
+    /// The words of one station row (web route.js): under its time the kind and, on a line with several buses, which bus
+    /// comes next ("est. · Bus 2"; a picked bus: the note names it; a Scheduled time: no bus), and its VoiceOver
+    /// sentence: the name, its time in words (`RouteText.stationSay`), the bus heading here.
+    func rowWords(_ cell: StationCell, name: String, here: [RouteText.BusSpot], pick: (vid: String, name: String)?) -> (sub: String, say: String) {
+        let row = cell.row, tw = cell.shown
+        var num = ""
+        if pick == nil, tw != nil, let row, row.kind != .sched { num = BusNumbers.arrivalName(row.arrival, numbers: model.busNumbers) }
+        let sub = [tw?.tag ?? "", num].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+        let who: String = pick?.name ?? (num.isEmpty ? "next bus" : num)
+        let heading = tw?.far == true && (row?.away ?? 0) <= 0   // "a bus is heading here, not live" says it already
+        var say = name + ", " + RouteText.stationSay(who, row, tw, pick: pick?.name ?? "")
+        if !here.isEmpty && !heading { say += ", a bus is heading here" }
+        if let old = here.first(where: { $0.stale }) { say += ", seen " + TimeFmt.ago(old.seen, from: model.now) }
+        return (sub, say)
+    }
+
+    /// `pick`: the picked bus (key + name); each station then shows only its own time. `cells`: `stationCells`.
     func stopTimeline(ids: [String], loop: Bool, spots: [RouteText.BusSpot], color: Color, route: Route,
-                      pick: (vid: String, name: String)? = nil) -> some View {
+                      pick: (vid: String, name: String)? = nil, cells: [StationCell] = []) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(ids.enumerated()), id: \.offset) { item in
                 let i = item.offset, id = item.element
-                let all = model.arrivals(at: id, routeId: rid)
-                let next = pick != nil ? BusNumbers.busArrival(all, vehicleId: pick?.vid) : all.first   // a picked bus: its own time only
+                let cell = i < cells.count ? cells[i] : StationCell()
+                let tw = cell.shown
                 let here = spots.filter { $0.next == i }
                 let onRail = spots.filter { ($0.prev ?? $0.next) == i }   // a marker lives in the row it is leaving
                 let last = i == ids.count - 1
-                let eta = TimeFmt.etaLabel(next?.t, now: model.now, stale: model.isStale)
                 let name = model.staticData.stops[id]?.name ?? id
-                // which bus comes next on a line with several, as on its map badge (owner 2026-11-06, web route.js
-                // arrivalBusName); a picked bus: the note names it, the rows do not repeat it
-                let num = pick == nil && !eta.isEmpty ? next.map { BusNumbers.arrivalName($0, numbers: model.busNumbers) } ?? "" : ""
+                let w = rowWords(cell, name: name, here: here, pick: pick)   // "est. · Bus 2" under the time, the VoiceOver sentence
                 HStack(spacing: 10) {
                     ZStack(alignment: .top) {
                         VStack(spacing: 0) {
@@ -211,12 +259,14 @@ struct RouteDetailView: View {
                                 }
                             }
                             Spacer()
-                            if !eta.isEmpty {
+                            if let tw {
                                 VStack(alignment: .trailing, spacing: 0) {
-                                    Text(eta).font(.subheadline.weight(.semibold)).monospacedDigit()
-                                        .foregroundStyle(eta == "Now" ? Palette.live : Palette.text)
-                                    if !num.isEmpty { Text(num).font(.footnote).foregroundStyle(Palette.text2) }   // "Bus 2" under the time
+                                    // past 10 min an estimate is words ("3 stops away"), not a time: the detail size
+                                    Text(tw.text).font(tw.far ? .footnote : .subheadline.weight(.semibold)).monospacedDigit()
+                                        .foregroundStyle(tw.now ? Palette.live : Palette.text)
+                                    if !w.sub.isEmpty { Text(w.sub).font(.footnote).foregroundStyle(Palette.text2) }   // "est. · Bus 2" under the time
                                 }
+                                .multilineTextAlignment(.trailing)
                             }
                         }
                         .frame(minHeight: rowH)
@@ -224,21 +274,11 @@ struct RouteDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(name)\(Self.etaSay(eta, pick: pick?.name, num: num))\(here.isEmpty ? "" : ", a bus is heading here")")
+                    .accessibilityLabel(w.say)
                     .accessibilityAddTraits(.isButton)
                 }
             }
         }
-    }
-
-    /// The spoken time of a stop row (web route.js): ", next bus in 4 min" / ", no prediction", or for a picked bus
-    /// ", Bus 2 in 4 min" / ", no prediction for Bus 2". Not picked, on a line with several buses the next one is named
-    /// (`num`, owner 2026-11-06): ", Bus 1 in 2 min".
-    static func etaSay(_ eta: String, pick: String?, num: String = "") -> String {
-        let when = eta == "Now" ? "now" : "in " + eta.replacingOccurrences(of: "~", with: "about ")
-        if let pick { return eta.isEmpty ? ", no prediction for \(pick)" : ", \(pick) \(when)" }
-        if eta.isEmpty { return ", no prediction" }
-        return num.isEmpty ? ", next bus \(when)" : ", \(num) \(when)"
     }
 
     /// Local (America/Chicago) date of `t`, e.g. "2026-10-9": the schedule section only changes with it.
