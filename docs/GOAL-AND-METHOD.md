@@ -89,8 +89,14 @@ The owner asked to leave huge errors out because they come from different proble
    of them; E34), or (c) what the app shows riders now (filler replaced by the app's estimate). On the filler rows
    alone E34 found the app's estimate better than the filler: 5 minutes ahead band B 7.5% -> 16.7%, too late 44% ->
    38%; 10 minutes ahead 6.0% -> 14.5%, too late 32% -> 9%; from 15 minutes on the app mostly shows no minutes there.
-   A score of (c) over all arrivals is not done yet. Proposed: (c), because a model only has to beat what riders
-   see; until it is scored over all arrivals, report (a) and (b) side by side. Owner to decide.
+   Scored over every Passio prediction row from October 28 to November 29 (408,714 rows, E34; arrivals where
+   Passio showed nothing are not in it), (a) -> (c), band B / too late: 5 minutes ahead 15.0% / 34% -> 19.6% / 31%;
+   10 minutes 11.6% / 24% -> 13.7% / 14%; 15 minutes 12.7% / 15% -> 10.7% / 11% (Passio 13.5% on the same rows:
+   the app is 2 to 3 points worse there); 20 minutes 25.6% -> 28.1%; 30 minutes 20.1% -> 23.3%. Two lines are too
+   late more often with the app than with the filler, because the timetable's ride times near the loop end are too
+   long: North (39% -> 76% at 5 minutes) and the Downtown Campus Connector (41% -> 81%); a per-line correction is
+   being fitted (E34). Proposed: (c), because a model only has to beat what riders see; report (a) and (b) next to
+   it. Owner to decide.
 4. **Do break days count as test days?** (New, November 30.) Thanksgiving Break (November 21 to 29) had
    weekday-sized service Monday to Wednesday and weekend-sized service Thursday to Sunday; Passio scored better there
    at 10 minutes and more ahead, and was too late more often under 10 minutes. Winter break (December 12 to January 3)
