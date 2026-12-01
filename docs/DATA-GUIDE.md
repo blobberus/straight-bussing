@@ -443,6 +443,13 @@ Apostolic: typical miss 14.6 against 4.4 minutes; Drexel 5.7 against 2.5 minutes
 all lines there was no clear effect. The forecast table marks rows near a lasting drop (`bus_change_min`, `leaving_bus`)
 so a model can learn this.
 
+**So far (October 30, 12:37 PM to November 29):** 1,882 rows: 935 drops (780 lasting, 317 of them from 2 buses to 1;
+155 layovers) and 947 adds. A normal weekday has a median of 48 drops, 39 of them lasting. Most lasting drops are on
+the Downtown Campus Connector, the line with the most buses (about 20 a weekday), then the Red Line/Arts Block (about
+6, 3.6 of them from 2 buses to 1) and Apostolic/Drexel (about 4); every other line loses a bus for good about twice a
+weekday or less. The timetable itself expects only 11% of the lasting drops (`expected` = 1), and 19% of the leaving
+buses show up next on another line (`moved_to_route`).
+
 **The labeled log of every transition (since November 6):** `data/labeled/transitions/transitions.csv` in the main
 repo goes further for October 10 to November 5: for every bus that left or joined a line it says where (the last spot
 on the line, named after the nearest stop), what kind of change it was (`break`, `shift_end`, `route_switch` to
