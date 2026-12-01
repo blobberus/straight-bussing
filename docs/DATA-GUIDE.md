@@ -132,8 +132,8 @@ October 28) and 440 trip numbers.
   bus reached. Many of the times it does send are now just the time of the stop before plus 2 seconds, not forecasts
   of their own. Details: DC-031 in `docs/DATA-COLLECTION-LOG.md` and `docs/PASSIO-FEED-ISSUES.md`.
 
-**Is every visit logged?** Every day since November 13, `tools/collection_flags.py` checks the rows against the
-buses' raw GPS tracks (kept from October 10 on). A bus "drove past a stop" when two of its GPS reports, at most a
+**Is every visit logged?** Since November 13, `tools/collection_flags.py` checks every day's rows against the
+buses' raw GPS tracks (kept from October 10 on; rerun every Monday in the data repo). A bus "drove past a stop" when two of its GPS reports, at most a
 minute apart, draw a line that comes within 40 m of the stop moving the route's direction, inside the line's listed
 hours, while the bus carries its own line's label. The visit counts as logged when there is a row of that bus at
 that stop within 10 minutes. Through November 29 (51 days):
@@ -324,7 +324,7 @@ GOAL-AND-METHOD section 3.
 
 | Column | What it means | Example |
 |---|---|---|
-| `source` | How the arrival was detected (shares of all rows to November 29). **`transition`**: the feed's "next stop" for this bus moved past this stop; the time is when the bus actually passed it (60%). **`proximity`**: the bus was seen standing within 40 m of the stop (23%). **`pass`** (from October 13, about 5 PM, and October 10 on after the backfill): the feed never named this stop, but the bus's GPS track went past it within 40 m in the route's direction; the time is its closest approach (7.6%: 7.5% of weekday rows, 13% of weekend rows). **`gps`** (from October 17, and October 10 on after the backfill): the feed's "next stop" for this bus was wrong (frozen, ahead, behind), and the GPS track alone shows the bus reached the stop in the route's order; no Passio prediction, previous stop or dwell; `trip_id` blank when the feed had been frozen. **`approach`** (from November 18, DC-030): the feed named this stop as the bus's next stop while the bus drove past it on its own line 40 to 120 m from the stop's map point (South's Logan Center, Regents Express at Regents Park Apartments), and moved on only when the bus was far past; the time is the bus's closest report then, `dwell_s` how long it stood there, with the Passio time and previous stop as on a `transition` row (944 rows, 0.6%). `gps` rows are 8.5%. All five are real arrivals. | `transition` |
+| `source` | How the arrival was detected (shares of all rows to November 29). **`transition`**: the feed's "next stop" for this bus moved past this stop; the time is when the bus actually passed it (60%). **`proximity`**: the bus was seen standing within 40 m of the stop (23%). **`pass`** (from October 13, about 5 PM, and October 10 on after the backfill): the feed never named this stop, but the bus's GPS track went past it within 40 m in the route's direction; the time is its closest approach (7.6%: 7.5% of weekday rows, 13% of weekend rows). **`gps`** (from October 17, and October 10 on after the backfill): the feed's "next stop" for this bus was wrong (frozen, ahead, behind), and the GPS track alone shows the bus reached the stop in the route's order; no Passio prediction, previous stop or dwell; `trip_id` blank when the feed had been frozen (8.5%). **`approach`** (from November 18, DC-030): the feed named this stop as the bus's next stop while the bus drove past it on its own line 40 to 120 m from the stop's map point (South's Logan Center, Regents Express at Regents Park Apartments), and moved on only when the bus was far past; the time is the bus's closest report then, `dwell_s` how long it stood there, with the Passio time and previous stop as on a `transition` row (944 rows, 0.6%). All five are real arrivals. | `transition` |
 
 ## `predictions.csv`: what Passio showed 1 to 30 minutes ahead
 
