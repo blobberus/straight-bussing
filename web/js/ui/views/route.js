@@ -262,7 +262,11 @@ function renderHeadways(state, rid, now) {
   return h + `<p class="r-fnote">${INFO}<span>${esc(headwayNote(name))}</span></p></div>`;
 }
 
-/** Scheduled buses by hour for one day entry (core/schedule.js scheduleDay): bars + text. */
+/**
+ * Scheduled buses by hour for one day entry (core/schedule.js scheduleDay): bars + text. Every bar has its count above it
+ * (owner 2026-11-30: "should show the amount (integer) above each bar"), on days with more than 14 hours too (smaller
+ * there) and 0 for an empty hour (muted); the bars are decorative, the list under them says the same for screen readers.
+ */
 function renderBuses(day, when) {
   const list = hourBuses(day);
   if (!list.length) return "";
@@ -272,7 +276,7 @@ function renderBuses(day, when) {
   const bars = Array.from({ length: span }, (_, i) => { const hr = (list[0].hour + i) % 24; return { hour: hr, buses: by.get(hr) || 0 }; });
   const groups = groupHours(list).map((g) => `${hourLabel(g.from)} to ${hourLabel(g.to)}: ${g.buses} bus${g.buses > 1 ? "es" : ""}`);
   let h = `<h3 class="r-h3">Scheduled buses by hour, ${esc(when)}</h3><div class="v-card r-hours"><div class="r-bars${bars.length > 14 ? " is-dense" : ""}" aria-hidden="true">`;
-  for (const x of bars) h += `<span class="r-bar"><span class="r-barn">${x.buses || ""}</span><span class="r-barfill${x.buses ? "" : " is-zero"}" style="height:${Math.round((x.buses / max) * 70)}%"></span><span class="r-barh">${x.hour % 3 === 0 ? esc(hourLabel(x.hour).replace(" ", "")) : ""}</span></span>`;
+  for (const x of bars) h += `<span class="r-bar"><span class="r-barn${x.buses ? "" : " is-zero"}">${x.buses}</span><span class="r-barfill${x.buses ? "" : " is-zero"}" style="height:${Math.round((x.buses / max) * 70)}%"></span><span class="r-barh">${x.hour % 3 === 0 ? esc(hourLabel(x.hour).replace(" ", "")) : ""}</span></span>`;
   return h + `</div><ul class="v-sec r-bartext">${groups.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div>`;
 }
 

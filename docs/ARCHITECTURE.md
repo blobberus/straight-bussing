@@ -1765,6 +1765,11 @@ sb-v2-97).
     rows + probes), route-hourly.js (collapsed by default, aria, Now / Next on today only, after midnight, no-service tab,
     holiday and extra-service notes, 320 px at 200%), e2e-hourly.js (the real app: open, Weekend, Back, collapsed
     again), data-state.js (store.freq), Kit HeadwayTests (the same cases, golden rows + probes). sw `sb-v2-149`.
+- *Scheduled buses by hour* (the bars above it; owner 2026-11-30: "Bus scheudle over day each day in the histogram
+  breakdown should show the amount (integer) above each bar"): every bar has its count above it, on days of more than 14
+  hours too (route.css `.r-bars.is-dense .r-barn`: the tab size, at most 11 px) and 0 for an empty hour (`.is-zero`,
+  muted); the numbers stop growing at 16 px (11 px dense) so they fit a bar at 393 px and 200% text, since the bars are
+  decorative and the list under them says the same for screen readers (tests/route-hourly.js measures the overlap).
 
 ## Station times (2026-11-20, owner: "The upcoming arrivals seem to be broken when looking at individual routes. Additionally, how does the bus schedule work? Shouldn't each statement [station] have a predicted arrival time when viewing it?")
 - *What was broken:* Passio's tripUpdates give most stops a filler time, the previous listed stop's time + 2 s (sometimes

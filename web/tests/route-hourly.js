@@ -202,3 +202,43 @@ test("times table: 320 px at 200% text, rows and the button fit; the button is a
     }
   } finally { root.style.fontSize = was; box.remove(); }
 });
+
+// Owner 2026-11-30: "Bus scheudle over day each day in the histogram breakdown should show the amount (integer) above each
+// bar." Every bar has its count, dense days (more than 14 hours) and empty hours (0, muted) included, and the numbers
+// fit at 393 px without running into each other, also at 200% text.
+test("route hourly: every bar of Scheduled buses by hour shows its count, dense days and 0 included, and they fit", () => {
+  const b = Array(24).fill(0);
+  for (let h = 6; h <= 23; h++) b[h] = h === 13 || h === 14 ? 0 : h >= 16 && h <= 19 ? 3 : h >= 8 && h <= 10 ? 2 : 1;
+  b[0] = 1;
+  const long = { first: "06:30", last: "24:25", trips: 40, buses: b, spans: [["06:30", "12:45"], ["15:00", "24:25"]] };
+  const svc = serviceFixture();
+  svc.routes.R1 = { days: { mon: long, tue: long, wed: long, thu: long, fri: long, sat: long, sun: long }, exceptions: [] };
+  const h = renderService(svcState({ service: svc }), "R1", WED_10AM);
+  const host = document.createElement("div");
+  host.style.cssText = "width:361px;position:absolute;left:0;top:0";   // the sheet's content width on a 393 px phone
+  host.innerHTML = h;
+  document.body.appendChild(host);
+  try {
+    const bars = [...host.querySelectorAll(".r-bars .r-bar")];
+    eq(bars.length, 19, "6 AM to 12 AM: 19 hours, a dense day");
+    ok(host.querySelector(".r-bars").classList.contains("is-dense"));
+    const nums = bars.map((x) => x.querySelector(".r-barn")?.textContent);
+    eq(nums, ["1", "1", "2", "2", "2", "1", "1", "0", "0", "1", "3", "3", "3", "3", "1", "1", "1", "1", "1"], "every bar its integer");
+    ok(bars.every((x) => /^\d+$/.test(x.querySelector(".r-barn").textContent)), "never blank");
+    eq(bars.filter((x) => x.querySelector(".r-barn").classList.contains("is-zero")).length, 2, "the two empty hours: 0, muted");
+    ok(host.querySelector(".r-bars").getAttribute("aria-hidden") === "true" && host.querySelector(".r-bartext"), "decorative; the list says it for screen readers");
+    const fits = () => {
+      const r = bars.map((x) => x.querySelector(".r-barn").getBoundingClientRect());
+      return r.every((x, i) => x.width > 0 && x.height > 0 && (i === 0 || r[i - 1].right <= x.left + 0.5));
+    };
+    ok(fits(), "no number runs into the next at 393 px");
+    const root = document.documentElement, before = root.style.fontSize;
+    root.style.fontSize = "34px";   // 200% text
+    try { ok(fits(), "no number runs into the next at 200% text"); } finally { root.style.fontSize = before; }
+    // a day of 14 hours or fewer: the numbers at the caption size, the same rule
+    const short = renderService(svcState(), "R1", WED_10AM);
+    const d = document.createElement("div");
+    d.innerHTML = short;
+    ok([...d.querySelectorAll(".r-bar .r-barn")].every((x) => /^\d+$/.test(x.textContent)), "a short day too");
+  } finally { host.remove(); }
+});

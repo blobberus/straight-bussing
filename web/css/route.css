@@ -62,8 +62,12 @@
 .r-bars { display: flex; align-items: flex-end; gap: 3px; height: 76px; padding-bottom: 16px; position: relative; }
 .r-bar { flex: 1 1 0; min-width: 6px; height: 100%; position: relative; display: flex; flex-direction: column; justify-content: flex-end; }
 .r-barfill { display: block; border-radius: 3px 3px 0 0; background: var(--tint-fill); min-height: 3px; }
-.r-barn { display: block; margin-bottom: 2px; text-align: center; font: var(--t-caption); font-weight: var(--w-regular); line-height: 1; color: var(--label-2); font-variant-numeric: tabular-nums; order: -1; }
-.r-bars.is-dense .r-barn { display: none; }
+/* the count above every bar (owner 2026-11-30), 0 included (muted). The bars and their numbers are decorative (aria-hidden; the
+   list under them says the same), so the numbers stop growing at a size that fits a bar: 16 px, and on a dense day (more
+   than 14 hours, bars about 11 px wide at 393 px) the tab size up to 11 px; a number may use half the gap on each side. */
+.r-barn { display: block; margin: 0 -1.5px 2px; text-align: center; font: var(--t-caption); font-size: min(var(--size-caption), 16px); font-weight: var(--w-semibold); line-height: 1; color: var(--label); font-variant-numeric: tabular-nums; white-space: nowrap; order: -1; }
+.r-barn.is-zero { font-weight: var(--w-regular); color: var(--label-2); }
+.r-bars.is-dense .r-barn { font-size: min(var(--size-tab), 11px); letter-spacing: -0.02em; }
 .r-barfill.is-zero { min-height: 1px; background: var(--separator); }
 .r-barh { position: absolute; left: -6px; bottom: -15px; font: var(--t-caption); font-weight: var(--w-regular); line-height: 1; color: var(--label-2); white-space: nowrap; }
 .r-bartext { margin: var(--s-3) 0 0; padding: 0; list-style: none; font: var(--t-footnote); }   /* one hour group per line */
