@@ -12,8 +12,8 @@
 > 10% rule of 2026-10-12, E19). **No model has passed the ship gate (§6.6)**: the best, `deep_safe`, beats Passio up to
 > 30 min on 28 unseen November days but is more than 10% worse on four routes (E35). The ship target Fri Nov 20 passed
 > with nothing shipped; the app keeps Passio's live time (since Nov 20 the website shows Passio's filler times as
-> estimates, DC-031). Standings: `docs/GOAL-AND-METHOD.md` 3.0; proposed next timeline (owner to approve): GOAL-AND-METHOD
-> 5.5 (shadow tests Nov 30 to Dec 11 and Jan 4 to 22, gate decision Jan 25 to 29). Created 2026-10-08, revised the same
+> estimates, DC-031). Standings: `docs/GOAL-AND-METHOD.md` 3.0; next timeline (owner, Dec 1): GOAL-AND-METHOD
+> 5.5 (shadow test 1 not now; shadow test 2 Jan 4 to 22, gate decision Jan 25 to 29, ship from Feb 1 at the earliest). Created 2026-10-08, revised the same
 > day after an objective review (§13).
 
 Related files (read, don't duplicate): `docs/DATA.md` (CSV schemas, detector, context data), `docs/ALGORITHMS.md`
@@ -322,7 +322,8 @@ A failed gate keeps the current source for that output; logged as "not yet". No 
 min on 28 unseen November days and is too late less often, but is more than 10% worse on four routes and loses on 68
 of 106 flagged slices (E35). Ride times: no learned ride time has been through §6.6 (the planner uses the schedule).
 The app keeps Passio's live time; since Nov 20 the website shows Passio's filler times as estimates, not live
-(DC-031). Next step proposed for the owner: a frozen candidate in the shadow (E36; GOAL-AND-METHOD 5.5).
+(DC-031). Owner, Dec 1: beat what riders see now, class days only, ship from Feb 1 at the earliest; the shadow
+test E36 not now (GOAL-AND-METHOD 1.4, 5.5).
 
 ### 6.7 After shipping: monitoring
 - Weekly: backtest on the latest 4 weeks (`python tools/backtest.py --data <snapshot> --out experiments/routeknower/weekly-YYYY-MM-DD.md`).
@@ -362,7 +363,7 @@ The app keeps Passio's live time; since Nov 20 the website shows Passio's filler
 | E32c | Score each KNOWN GAP fix on the replay before the owner decides: implement it on a branch, rerun replay.py + measure.py on Oct 10 to the newest day, report ghost times, false hides, risky legs and churn per line against today, and update the gap case with `make_fixtures.py --expect` | owner's pick of fixes | DONE 2026-11-11 for the owner's answers 1, 3, 5, 6, 7 (E32 row; tables file section 9; `compare.py`, `replay.py --web`); still open: 2 (GONE before a trip start), the off-line service runs (offroute_loop, offroute_fcm times), sliding times (parked_rolling, parked_now) |
 | E32d | Port `web/tests/data-display.js` to the Kit (replay `display_episodes.json` through `LiveState.applying`, compare with the web's stored answers) so iOS display rules are held to the same episodes | none (CI only) | `DisplayEpisodesTests` in StraightBussingKit; ios.yml green |
 | E35 | The bench on November, out of sample: test Nov 2 to 29 (28 days), refit weekly and frozen on Oct 12 to Nov 1; standings of Passio and the timetable by period from the daily summary | 4+ weeks after E26 | **done 2026-11-30** (section 11) |
-| E36 | **Shadow test 1** (proposal, GOAL-AND-METHOD 5.5): freeze ONE candidate (model, settings, training days Oct 12 to Nov 29, nothing chosen on later days), score it every day Nov 30 to Dec 11 (12 days) like E35, never shown to riders; reading period and finals as their own slices; every flagged slice | owner's OK on the proposal; decisions GOAL-AND-METHOD 1.4 items 3 and 4 | gate check (§6.6) on unseen days; then shadow test 2 on the winter timetable Jan 4 to 22 |
+| E36 | **Shadow test 1** (proposal, GOAL-AND-METHOD 5.5): freeze ONE candidate (model, settings, training days Oct 12 to Nov 29, nothing chosen on later days), score it every day Nov 30 to Dec 11 (12 days) like E35, never shown to riders; reading period and finals as their own slices; every flagged slice | **not now** (owner, Dec 1; items 3 and 4 decided the same day: beat what riders see now, class days only); the archived tables keep it possible later | gate check (§6.6) on unseen days; then shadow test 2 on the winter timetable Jan 4 to 22 |
 
 ## 8. Timeline to ship before December
 
@@ -381,9 +382,9 @@ Dates are targets; the gates in §6.6 decide. Calendar dates from the 2026-27 Co
 but the data repo's bench (E26, 2026-11-01: boosted trees and small networks on every situation at once). Select: no
 RK-1 by Nov 12 (bench step 13: `deep_safe` lost on 45 of 67 flagged slices). Integrate + QA: nothing deployed (on
 Nov 20 the website got the filler rule instead: Passio's filler times shown as estimates, DC-031). Rerun on November
-(E35): still no candidate through the gate. The next plan (shadow tests Nov 30 to Dec 11 and Jan 4 to 22, a gate
-decision Jan 25 to 29, shipping from Feb 1 at the earliest) is a **proposal** in `docs/GOAL-AND-METHOD.md` 5.5 for
-the owner to approve; E36 is its first step.
+(E35): still no candidate through the gate. The next plan (owner, Dec 1; `docs/GOAL-AND-METHOD.md` 5.5): shadow
+test 2 on the winter timetable Jan 4 to 22, a gate decision Jan 25 to 29, shipping from Feb 1 at the earliest; the
+shadow test of Nov 30 to Dec 11 (E36) not now.
 
 ## 9. Deploying a winning model (not built yet)
 

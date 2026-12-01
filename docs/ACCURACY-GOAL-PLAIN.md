@@ -61,9 +61,10 @@ more), and how often Passio's time was too late:
   Block) it is clearly worse than Passio at some distances, and 30 to 45 minutes ahead it is worse than Passio. So it may
   not be shown to riders yet.
 - **Nothing has been shown to riders.** The November 20 target passed with nothing ready, and the app keeps
-  Passio's time. A proposal for the owner (not decided): test one fixed model quietly, without showing it, from
-  November 30 to December 11 and again in the first three weeks of the winter quarter, decide January 25 to 29, and
-  show it from February 1 at the earliest if it passes.
+  Passio's time. The owner decided on December 1: a model has to beat what riders see now, only class days count as
+  test days, and nothing is shown before February 1. It will be tested quietly, without showing it, in the first
+  three weeks of the winter quarter (January 4 to 22), decided January 25 to 29, and shown from February 1 at the
+  earliest if it passes. A quiet test in early December was offered and put off.
 
 The big misses still mostly come from buses leaving the end of their line late (driver breaks, long waits) and from
 lines with no timetable. Better information about that will help more than a bigger model.

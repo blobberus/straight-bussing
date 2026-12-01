@@ -96,15 +96,18 @@ The owner asked to leave huge errors out because they come from different proble
    20.1% -> 23.3% (Passio 23.2%), so from 15 minutes on the gain is only which rows get minutes. Two lines are too
    late more often with the app than with the filler, because the timetable's ride times near the loop end are too
    long: North (39% -> 76% at 5 minutes) and the Downtown Campus Connector (41% -> 81%); a per-line correction is
-   being fitted (E34). Proposed: (c), because a model only has to beat what riders see; report (a) and (b) next to
-   it. Owner to decide.
+   being fitted (E34). **Decided (owner, December 1): (c)**, what riders see now: a model only has to beat what
+   riders see; (a) and (b) are reported next to it.
 4. **Do break days count as test days?** (New, November 30.) Thanksgiving Break (November 21 to 29) had
    weekday-sized service Monday to Wednesday and weekend-sized service Thursday to Sunday; Passio scored better there
    at 10 minutes and more ahead, and was too late more often under 10 minutes. Winter break (December 12 to January 3)
-   will be quieter still. Proposed: the 10 test days must be class days; break days are their own slice, where a
-   model may not be more than 10% worse than Passio (like a route). Owner to decide.
-5. **A new target date.** Fri November 20 passed with nothing to ship (5.4). The proposal in 5.5 tests a frozen
-   model in the shadow in December and January and ships no earlier than late January. Owner to decide.
+   will be quieter still. **Decided (owner, December 1): class days only.** The 10 test days must be class days;
+   break days are their own slice, where a model may not be more than 10% worse than Passio (like a route).
+5. **A new target date.** Fri November 20 passed with nothing to ship (5.4). **Decided (owner, December 1): February
+   1 at the earliest**, after a shadow test on the winter timetable (January 4 to 22) and a gate decision January 25
+   to 29 (5.5). Shadow test 1 (a model frozen now and scored through December 11) was offered the same day: **not
+   now** (owner). Nothing is lost by waiting: the daily forecast tables are archived, so a model frozen later on
+   October 12 to November 29 alone can still be scored on those days.
 
 ## 2. How every prediction is scored
 
@@ -351,17 +354,17 @@ gated deploy path (RouteKnower section 9) is not built.
 | Fri Nov 20: ship whatever passed | Nothing had passed, so nothing shipped. The app keeps Passio's live time; that day the website stopped showing Passio's filler times as live (DC-031). `learned.json` has never been deployed. |
 | Nov 30: rerun on November | E35 (section 3.0): the bench's models on Nov 2 to 29, which none of them had seen. |
 
-**Proposed next timeline (a proposal for the owner, not adopted).** It follows the 2026-27 College Catalog
-(`data/calendar.json`): last class week Nov 30 to Dec 4, reading period Dec 5 to 7, finals Dec 8 to 11, winter break
-Dec 12 to Jan 3, Winter Quarter from Mon Jan 4 (Martin Luther King Jr. Day Jan 18). It keeps the 10-test-day rule
-and the gate (5.4) as they are.
+**Next timeline (owner, December 1: ship from Feb 1 at the earliest, the test days class days only, beat what
+riders see now; shadow test 1 not now).** It follows the 2026-27 College Catalog (`data/calendar.json`): last class
+week Nov 30 to Dec 4, reading period Dec 5 to 7, finals Dec 8 to 11, winter break Dec 12 to Jan 3, Winter Quarter
+from Mon Jan 4 (Martin Luther King Jr. Day Jan 18). It keeps the 10-test-day rule and the gate (5.4) as they are.
 
 | When | What |
 |---|---|
-| Dec 1 to 4 | Pick ONE candidate and freeze it: the model, its settings and its training days (Oct 12 to Nov 29), all chosen without looking at any later day. The owner decides 1.4 items 3 and 4 (which Passio to beat, which days count). |
-| Nov 30 to Dec 11 (12 days: 5 class, 3 reading period, 4 finals) | **Shadow test 1.** The frozen model is scored every day on the archived tables and never shown to riders. Reading period and finals are their own slices. |
-| Dec 12 to Jan 3 (winter break) | Not test days (proposal). Add the inputs E26 found missing (lateness carried into the next trip, the next trip's printed departure, spacing on trips with no timetable, time at stops) and build the deploy path of RouteKnower section 9 behind its `approved.json` gate (nothing reaches riders). The timetable does not expire then: feed_info's end date rolls about 30 days ahead every day and calendar.txt runs to Dec 31, 2027 (DC-032 item 6; checked again Dec 1), but Passio lists no break exceptions, so recheck the zip's content version before Jan 4. |
-| Jan 4 to 22 (Winter Quarter weeks 1 to 3) | **Shadow test 2** on the winter timetable: the frozen model, or a second one frozen on Jan 3 with the new inputs, on at least 10 class days (Jan 18 apart). |
+| Dec 1 to 4 | ~~Pick ONE candidate and freeze it~~ (proposed; **not now**, owner Dec 1). Items 3 and 4 of 1.4 are decided. |
+| Nov 30 to Dec 11 (12 days: 5 class, 3 reading period, 4 finals) | ~~Shadow test 1~~ (**not now**, owner Dec 1). The forecast tables of these days are archived as usual, so a model frozen later on Oct 12 to Nov 29 alone could still be scored on them; reading period and finals would be their own slices. |
+| Dec 12 to Jan 3 (winter break) | Not test days (owner Dec 1: class days only). Add the inputs E26 found missing (lateness carried into the next trip, the next trip's printed departure, spacing on trips with no timetable, time at stops) and build the deploy path of RouteKnower section 9 behind its `approved.json` gate (nothing reaches riders). The timetable does not expire then: feed_info's end date rolls about 30 days ahead every day and calendar.txt runs to Dec 31, 2027 (DC-032 item 6; checked again Dec 1), but Passio lists no break exceptions, so recheck the zip's content version before Jan 4. |
+| Jan 4 to 22 (Winter Quarter weeks 1 to 3) | **Shadow test 2** on the winter timetable: a model frozen by Jan 3 (with the new inputs if they are ready), on at least 10 class days (Jan 18 apart). |
 | Jan 25 to 29 | Gate decision (5.4) on shadow test 2, every flagged slice included; owner review. |
 | from Feb 1 | If it passed: ship behind the gate, every time labelled "est." with its source, weekly checks (RouteKnower 6.7). If not: Passio stays, and the next decision comes before winter finals (about Mar 1). |
 
