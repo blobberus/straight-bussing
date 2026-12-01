@@ -185,6 +185,86 @@ zip's dates of a version. The service calendars themselves (calendar.txt) run fr
   breaks are not in Passio's timetable.
 - `DATA.md` now says what `feed_end` means (`ec4cea09`).
 
+**7. The data repo's sync chain, and the outside watchdog in it, ran only on its cron for five days (fixed, the stuck run
+for the owner to cancel).**
+- What: from Wed Nov 25 8:39 AM to Mon Nov 30 5:56 PM `sync.yml` in blobberus/straight-bussing-data ran only when its
+  cron fired: 16 runs, 5 to 13 h apart (the longest Mon 3:30 AM to 4:50 PM), instead of every 25 min. The same had
+  happened five times for 2.8 to 7.2 h between Fri Nov 20 and Wed Nov 25. Nothing reported it: the watchdog is the thing
+  that stopped, and the collector does not watch the data repo.
+- Impact: no collected row lost (the collector and its own chain were fine); the public copy lagged up to 13 h; the
+  watchdog (`health.py watchdog`, DC-021) that would open an issue if buses ran while nothing collected them looked
+  only that often.
+- Cause: before dispatching its link each run asked whether another sync was already waiting, and if one was, it
+  dispatched nothing. Run `45636422735`, dispatched Wed 8:39 AM, never got a job and is still `queued` (GitHub's side);
+  every later run saw it and skipped its link. Each of the five earlier gaps began with the same message next to a
+  waiting run that never ran (Fri Nov 20: a cron run replaced the chain's waiting link, then found another listed as
+  waiting).
+- Fix (data repo): `6a816f25` left out runs waiting over 2 h, and `c698bf8e` drops the check: the workflow's
+  concurrency group already keeps at most one run waiting (a newer one replaces it), so a second link cannot make a
+  second chain; a run waiting over 2 h is named in a warning. A sync dispatched by hand at 5:56 PM restarted it, and it
+  linked on by itself at 6:16 PM. Cancelling `45636422735` was refused by this session's permissions: **owner, cancel
+  it** in the data repo's Actions tab (harmless if left; the warning names it every run). `monitoring.md` now checks
+  the sync cadence in every checkup and has a fix-table row (`d13383cc`).
+
+**8. The collect chain had the same weakness, not yet hit (fixed `2837f4f1`).** A collect run that never gets a job
+counted as the newest active run (`_start_key`: not started = newest), so every later run would have become its
+follower and dispatched nothing, the cron backstops would have carried collection with holes, and only cancelling the
+run would end it. `decide()` now leaves out a run still `queued` 3 h after it was created (a real one starts within the
+hold's 90 min; the longest queue seen is 75 min, DC-028). test_chain 33/33.
+
+**9. Sat Nov 28: two cron backstops in lockstep, 98 s without a logger, no row lost (fixed `e175cccd`).**
+- What: the 12:47 PM backstop (`46177770708`, slot a) waited 2.5 h behind an idle run in its slot and started at
+  3:15:46 PM; the 3:15 PM backstop (`46190611813`, slot b) had started at 3:15:21 PM. Both collected (Saturday's
+  listed start within 45 min), the newer led, waited for the older to end, and nothing logged 4:26:01 to 4:27:40 PM.
+- Impact: none here: the only bus in the feed, 4314 (Central), stood at one spot until 4:31 PM; first arrival 4:32
+  PM. At another time a stop visit inside such a minute and a half could go unlogged.
+- Cause: the stand-down (rule 5, DC-027 item 9a) counted only `Collect ground truth` runs as twins, so two backstops
+  never stood down for each other.
+- Fix: a backstop now also counts when its job started before mine (the same second: the lower run id), so exactly one
+  of the pair stands down; the gate reads its own job's start for that. test_chain 33/33, the simulations unchanged.
+
+**10. Wed Nov 25: a bus parked at a stop raised "the detector may be broken" (false alarm, fixed `2cf7deb4`).**
+- What: issue #1 reopened at 2:55 AM: "Buses were in the feed for 420 polls but the run logged no arrival" (run
+  `45570465960`, 1:44 to 2:54 AM).
+- Cause: bus 4331, labeled Apostolic/Drexel and on a trip, stood within 25 m of one spot about 100 m from its line's
+  Bernard Mitchell Hospital stop from 12:30 to 3:38 AM. It counted as in service (fresh, within 600 m of a stop of its own line: the rule that
+  fixed DC-022's buses driving to the garage) but drove past no stop, so no row was right. It also kept the gate
+  collecting from 12:30 to 4 AM (cost only).
+- Fix: the logger also writes `moving_polls` (polls with an in-service bus that moved 150 m from where the run first saw
+  it, `truth_logger.Moving`) and the check uses it; a status file from an older logger (the `collector-ok` fallback)
+  still uses `bus_polls`. That run replayed from its raw polls: 422 polls with the bus, 0 moving. test_truth 74/74,
+  test_health 13/13.
+
+**11. Break and holiday days skipped every data check, not only the ones that cry wolf (fixed `42cbad07`).** health.py
+paused the whole data check on days `data/calendar.json` marks break or holiday, so duplicates, rows without ids or a
+collapse of Passio's share would have gone unflagged through Thanksgiving, and through the three weeks of winter break
+(Dec 12 to Jan 3). Now only the gap, thin-day and missing-line checks pause; real data Nov 18 to 30 raises nothing new.
+During the winter break a stopped collector is still caught by the run checks and the data repo's watchdog (item 7),
+but no longer by the data gap check.
+
+**12. The rest.**
+- The tag `collector-ok`: moved six times, `9edbb643 -> b53ebd2c -> 35716213 -> d6aa4f96 -> 17bbe423 -> 2698db0a ->
+  8e1fa773` (the last on Nov 20), never refused; main = tag until Mon 5:50 PM. Main's `3a031db0` (DC-031's agent) then
+  changed `.github/workflows/collector-tests.yml`, so the first run on newer code that finds main moved past its own
+  commit takes the workaround path for the first time (DC-028, a commit with main's files and the old tag's `.github/`):
+  **watch** (the recheck below says what happened).
+- Collector tests (`collector-tests.yml`): green on every push since Nov 18 (Nov 20 `0acfb3a0`; today's, the last on
+  `ec4cea09`; several cancelled by a newer push).
+- Site: every daily Pages deploy succeeded except Mon Nov 23 ("Fetching artifact metadata failed", GitHub's side; the
+  next deploy, Tue, fixed it).
+- Archive: complete for every day through Nov 29 (six asset kinds a day; Nov 29 archived Mon 5:39 PM, 13 h after its
+  cron); weather context daily (Nov 17 to 29, every run green).
+- Data repo: the weekly findings ran Mon Nov 23 9:27 PM (cron 11:41 AM, 10 h late), so the public registry covers to
+  Nov 22; Monday Nov 30's had not fired by 6:30 PM. Sync: item 7.
+- Off-GitHub backup (due since Nov 23): `python tools/backup.py` Mon 6:05 PM, 84 new release assets (99.3 MB), 296
+  files, 542 MB in the backup folder, done in 82 s; `--check` ok. The one before was Nov 16 (409 MB). Next due about Dec
+  7 to 14.
+
+**13. For the owner.** Cancel sync run `45636422735` in the data repo's Actions tab (item 7). Still open from before:
+send `docs/PASSIO-FEED-ISSUES.md` to Passio (the Connector's downtown stops, the late and filler times: DC-031), and
+`git push origin --delete route-search fade-buses heading-fix display-rules`. `COLLECT_DISPATCH_TOKEN` stays unset (the
+lead's decision, DC-029 item 10); item 7 shows the watchdog it would arm can itself stop.
+
 ### DC-031 Passio fills about half its trip update times with the previous stop's time + 2 s since Oct 27, 5:38 PM (Passio's side; app fixed 2026-11-20); the same change left the stop just ahead out of many updates, so fewer arrivals have a Passio time (not a collector error)
 
 Owner (2026-11-20): "The upcoming arrivals seem to be broken when looking at individual routes ... Shouldn't each
