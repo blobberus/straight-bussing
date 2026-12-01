@@ -269,7 +269,14 @@ def cmd_run(a):
             for k in range(0, len(cases), a.chunk):
                 name = f"job-{day}-{k}.json"
                 (jobdir / name).write_text(json.dumps({"variants": variants, "cases": cases[k:k + a.chunk]}), encoding="utf-8")
-                got = run_job(edge, port, name, a.timeout)
+                for attempt in range(3):          # a headless browser now and then fails to load a module: retry
+                    try:
+                        got = run_job(edge, port, name, a.timeout)
+                        break
+                    except (RuntimeError, subprocess.TimeoutExpired) as ex:
+                        if attempt == 2:
+                            raise
+                        print(f"{name}: {str(ex)[:120]}; retrying", flush=True)
                 est_max = got["estMaxMin"]
                 res.extend(got["res"])
             for m in meta:
