@@ -346,6 +346,25 @@ final class StationTimesWebTests: XCTestCase {
         XCTAssertEqual(StationTimes.words(row, now: T, locale: en)?.text, "6 stops away")
     }
 
+    /// A bus's own live time just after its estimate is the same visit: one row, Passio's time (web core-eta.js, 2026-11-30).
+    func testSameVisitOneRow() {
+        let T = 1_800_000_000.0
+        let raw: [(String, Double)] = [("a", 41.78), ("b", 41.79), ("c", 41.8)]
+        let S = StaticData(stops: Dictionary(uniqueKeysWithValues: raw.map { ($0.0, Stop(id: $0.0, name: $0.0, lat: $0.1, lon: -87.6)) }),
+                           routeStops: ["5703": ["a", "b", "c"]])
+        var L = LiveState()
+        L.buses = [VehiclePosition(vehicle: .init(id: "v1", label: "1"), latitude: 41.785, longitude: -87.6, trip: .init(tripId: "cur", routeId: "5703"),
+                                   timestamp: T, stopId: "b")]
+        // Passio files the bus's time at its next stop under its NEXT trip (seq 1), so busTimes estimates that stop
+        L.trips = [TripUpdate(trip: .init(tripId: "cur", routeId: "5703"), vehicle: .init(id: "v1"),
+                              stopTimeUpdates: [StopTimeUpdate(stopId: "a", stopSequence: 1, arrival: T - 10)]),
+                   TripUpdate(trip: .init(tripId: "next", routeId: "5703"), vehicle: .init(id: "v1"),
+                              stopTimeUpdates: [StopTimeUpdate(stopId: "b", stopSequence: 2, arrival: T + 50), StopTimeUpdate(stopId: "c", stopSequence: 3, arrival: T + 700)])]
+        let rows = StationTimes.stationTimes(S, L, stopId: "b", now: T, ride: { _, _, _ in 1 })
+        XCTAssertEqual(rows.map { "\($0.kind.rawValue) \($0.vehicleId ?? "") \(Int($0.t - T))" }, ["live v1 50"], "one row for the bus: its live time")
+        XCTAssertEqual(StationTimes.sameVisitS, 180)
+    }
+
     // MARK: - the per-line rule (lead decision 2026-11-30, RouteKnower E34b; web core-eta.js, the same cases)
 
     func testPerLineTable() {

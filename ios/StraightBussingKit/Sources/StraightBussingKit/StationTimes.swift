@@ -23,6 +23,12 @@ public enum StationTimes {
     /// An estimate is moved this many seconds earlier (never before now or the stop before).
     public static let estEarlyS = 0.0
 
+    /// A bus's own live time at a stop up to this many seconds after its estimate there is the same visit, not its next lap
+    /// (a lap takes longer): `stationTimes` keeps Passio's time and adds no estimate (web SAME_VISIT_S, 2026-11-30: Passio
+    /// files a bus's time at its next stop under its next trip, so busTimes estimated that stop and the stop page listed
+    /// the bus twice, "~1 min est." and "Now").
+    public static let sameVisitS = 180.0
+
     /// Per-line rule (lead decision 2026-11-30, rider safety first; RouteKnower E34b, web core/eta.js EST_LINE_SCALE, the same
     /// table): only the lines listed here show an estimate in minutes, with this ride scale (in place of `estRideScale`):
     /// on their filler rows the estimate came too late no more often than Passio's filler at every goal lead. Every other
@@ -296,7 +302,8 @@ public enum StationTimes {
     /// skipped) plus, for each operating bus of a route serving it, its estimate there (`busTimes`, with `away`) when that
     /// bus has no live row at the stop. A bus's live row at a stop it already passed (behind its current stop sequence)
     /// is dropped; one its own travel order contradicts (earlier than busTimes puts it) gives way to busTimes's time; a
-    /// later live row of the same bus (its next lap) stays. A transitioning bus shown without its times gives none.
+    /// live row up to `sameVisitS` after busTimes's time is the same visit (kept, no estimate added); a later live row of
+    /// the same bus (its next lap) stays. A transitioning bus shown without its times gives none.
     /// - Parameters:
     ///   - routeId: only this route (`hidden` is ignored then); `hidden`: route ids to leave out
     ///   - laps: `laps(S, L, now:)` for the same state and time (computed here when nil)
@@ -323,7 +330,7 @@ public enum StationTimes {
             var kept = false
             for i in mine {
                 if live[i].t < bt.t - 1 { keep[i] = false }   // out of its own travel order
-                else if abs(live[i].t - bt.t) <= 1 { kept = true }
+                else if live[i].t - bt.t <= sameVisitS { kept = true }   // the same visit: Passio's own time, no estimate beside it
             }
             if !kept { extra.append(StationTime(rid: rid, t: bt.t, kind: bt.kind, bus: b.vehicle.label, vehicleId: vid, tripId: tid, away: bt.away)) }
         }
