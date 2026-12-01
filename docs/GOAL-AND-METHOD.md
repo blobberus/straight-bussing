@@ -92,7 +92,8 @@ The owner asked to leave huge errors out because they come from different proble
    Scored over every Passio prediction row from October 28 to November 29 (408,714 rows, E34; arrivals where
    Passio showed nothing are not in it), (a) -> (c), band B / too late: 5 minutes ahead 15.0% / 34% -> 19.6% / 31%;
    10 minutes 11.6% / 24% -> 13.7% / 14%; 15 minutes 12.7% / 15% -> 10.7% / 11% (Passio 13.5% on the same rows:
-   the app is 2 to 3 points worse there); 20 minutes 25.6% -> 28.1%; 30 minutes 20.1% -> 23.3%. Two lines are too
+   the app is 2 to 3 points worse there); 20 minutes 25.6% -> 28.1% (Passio 28.6% on the same rows); 30 minutes
+   20.1% -> 23.3% (Passio 23.2%), so from 15 minutes on the gain is only which rows get minutes. Two lines are too
    late more often with the app than with the filler, because the timetable's ride times near the loop end are too
    long: North (39% -> 76% at 5 minutes) and the Downtown Campus Connector (41% -> 81%); a per-line correction is
    being fitted (E34). Proposed: (c), because a model only has to beat what riders see; report (a) and (b) next to
