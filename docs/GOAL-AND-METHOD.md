@@ -209,7 +209,8 @@ Block and Regents Express 20 to 30 minutes ahead. In each of those the model is 
 (South at 10 to 15 minutes: 7% vs 21%), but less often inside the window. Every learned model is worse than Passio 30
 to 45 minutes ahead. A model fitted once on October 12 to November 1 and never refitted stays within about 2 points
 of the weekly refit, so what was learned in October still helps in November, filler and all. So **no candidate
-passes yet**; `deep_safe` is the one to fix (the routes above, 30 to 45 minutes, the flagged slices).
+passes yet**: `deep_safe` also loses on 68 of the 106 flagged slices with enough samples (5.4). It is the one to
+fix (the routes above, 30 to 45 minutes, the flagged slices).
 
 **Earlier looks.** October 12 to 16 (5 days): Passio 22 / 13 / 14 / 26 / 12% within the allowed error; the first
 learned corrections (Colab trees) gained 0.3 to 1.4 points in some bins and lost 1.2 in another (RouteKnower E23c).
@@ -319,6 +320,14 @@ All of these must hold on at least 10 test days:
 
 A version that fails keeps Passio's time in the app. No exceptions near a deadline.
 
+**Status on November 30, 2026: nothing has passed, and no version has reached riders.** The best candidate,
+`deep_safe`, holds rules 1 and 2 on November's 28 unseen days but fails rule 3 on four routes (section 3.0, E35), and
+it loses on 68 of the 106 flagged slices with enough samples (18 of them high: 35 too late more often than Passio, 53
+more than 10% below Passio in band B; `experiments/routeknower/E35-flagged-nov-tables.md`). So the app keeps Passio's
+live time. Since November 20 the website no longer shows Passio's filler times as live: where Passio only sends a
+filler time, the app shows its own estimate, marked "est." (DC-031). `learned.json` has never been deployed, and the
+gated deploy path (RouteKnower section 9) is not built.
+
 ### 5.5 Timeline
 
 **What happened to the October plan** (written October 13; checked November 30):
@@ -364,7 +373,8 @@ and the gate (5.4) as they are.
   traffic.
 - **Every flagged line is a slice.** `data/labeled/flags/flagged_lines.csv` lists the lines, stops, hours and buses
   with odd transitions, large misses or display problems (137 flags on November 30). A candidate that loses on a
-  flagged slice is not shipped (5.3). On November 11 the best candidate lost on 45 of 67 slices with enough samples.
+  flagged slice is not shipped (5.3). On November 2 to 29 the best candidate lost on 68 of the 106 slices with enough
+  samples (E35; 45 of 67 on November 11).
 - **Some arrivals are still missing.** The GPS sweep (October 17) and the closest-approach rule (November 17, DC-030)
   bring the logged share to about 91 to 95% of the stops buses drive past. Still missing: buses Passio files under
   another route (about 0.5 to 7 bus-hours a weekday; not refiled, owner's decision of November 17).
