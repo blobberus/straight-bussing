@@ -9,12 +9,19 @@
  * "Not live"), and for a visible route scheduled now that no bus gives a time here, the timetable's next time ("6:01 PM",
  * "Scheduled"). Only Scheduled times: a note says no bus confirms them (call 773.702.8181). A line under the list
  * explains each mark shown (ETA_NOTES).
+ * One row per line (owner 2026-11-30: "Stations and clicking on them should show the next arrival time and which bus on
+ * the line"): every visible line serving the stop that runs or is scheduled now always gets a row with its next time and
+ * its bus ("Live · Bus 2", "est. · Bus 2", "Not live · Bus 2", one bus on the line: its fleet label); later buses fill
+ * the list by time; a line that runs or is scheduled but has no time here says why ("Running, no time here yet",
+ * "Scheduled now, no live location"), never a blank. A closed line is not listed (its chip above opens its hours).
+ * When no bus reports at all, the silent-service message (scheduled routes, end times, 773.702.8181) stays in place
+ * of rows without a time.
  */
 import { registerView } from "../router.js";
 import { registerAction } from "../actions.js";
 import { esc } from "../../core/esc.js";
 import { nowS, ago, clock } from "../../core/time.js";
-import { staleLevel, liveUnknown } from "../../core/arrivals.js";
+import { staleLevel, liveUnknown, runningCount } from "../../core/arrivals.js";
 import { effectiveHidden } from "../../core/visibility.js";
 import { toggleFav } from "../../core/custom.js";
 import { routeChip, arrivalRow, stationEta, stationWhen, emptyState, skeleton, OFFICIAL_PHONE } from "../components.js";
@@ -29,27 +36,52 @@ import { arrivalBusName } from "../../core/busnum.js";
 import { stationTimes, stationList, scheduledAt, timeWords, ETA_NOTES, ETA_WORDS } from "../../core/eta.js";
 import { isScheduledNow } from "../../core/schedule.js";
 
+/** Why a line that runs or is scheduled now has no time at this stop (stop page rows; iOS the same words). */
+export const STOP_NO_TIME = Object.freeze({ running: "Running, no time here yet", scheduled: "Scheduled now, no live location" });
+
 /**
- * The times at a stop, soonest first (owner 2026-11-20, core/eta.js): the live and est. rows of the visible routes
- * (stationTimes: Passio's filler never live; an est. for each bus with no live time here), plus, for each visible route
- * scheduled now that no bus gives a time here, the timetable's next time there (scheduledAt, kind 'sched'; none until
- * data/timetable.js has loaded it). An estimate past 10 min only for a route with no sooner time (stationList).
+ * The stop page's rows (owner 2026-11-30; core/eta.js). Every visible line serving the stop gets its next time: its
+ * first stationTimes row (a live Passio time, never filler; else the est. of a bus of the line, in minutes or the
+ * stops-away words by the per-line rule), else, while the line is scheduled now, the timetable's next time there
+ * (scheduledAt, kind 'sched'; none until data/timetable.js has loaded it). Later buses of a line (stationList: an
+ * estimate without minutes only for a line with no sooner time) fill the list by time up to `max`; every line's first
+ * row always stays. A line that runs or is scheduled now with no time here gets a row of kind 'none' with `status`
+ * (STOP_NO_TIME), after the timed rows. A line neither running nor scheduled now is left out.
  * @param {object} state store state
  * @param {string} id stop id
  * @param {number} now unix seconds
- * @param {{ride?:Function}} [o] ride: riding minutes between two stops (tests; default data/segments.json)
- * @returns {Array<{rid:string, t:number, kind:'live'|'est'|'sched', bus?:string|null, vehicleId?:string|null, tripId?:string|null, away?:number}>}
+ * @param {{ride?:Function, max?:number}} [o] ride: riding minutes between two stops (tests; default data/segments.json);
+ *   max: rows at most (default MAX_ARRIVALS; never fewer than one per line)
+ * @returns {Array<{rid:string, t:number|null, kind:'live'|'est'|'sched'|'none', bus?:string|null, vehicleId?:string|null, tripId?:string|null, away?:number, status?:string}>}
  */
 export function stopRows(state, id, now, o = {}) {
   const hidden = effectiveHidden(state);
-  const rows = stationTimes(state, id, { hidden, now, ride: o.ride });
-  const have = new Set(rows.map((r) => r.rid));
-  for (const rid of new Set(state.stopRoutes?.[id] || [])) {
-    if (hidden.includes(rid) || have.has(rid) || isScheduledNow(state.service, rid, now) !== true) continue;
-    const x = scheduledAt(state, rid, id, now);
-    if (x) rows.push({ rid, t: x.t, kind: "sched", bus: null, vehicleId: null, tripId: null });
+  const all = stationTimes(state, id, { hidden, now, ride: o.ride });
+  const timed = [], none = [], max = Number(o.max) > 0 ? Number(o.max) : MAX_ARRIVALS;
+  for (const rid of new Set((state.stopRoutes?.[id] || []).map(String))) {
+    if (hidden.includes(rid)) continue;
+    const row = all.find((r) => r.rid === rid);
+    if (row) { timed.push(row); continue; }
+    const on = isScheduledNow(state.service, rid, now) === true;
+    const x = on ? scheduledAt(state, rid, id, now) : null;
+    if (x) timed.push({ rid, t: x.t, kind: "sched", bus: null, vehicleId: null, tripId: null });
+    else if (runningCount(state, rid) > 0) none.push({ rid, t: null, kind: "none", status: STOP_NO_TIME.running });
+    else if (on) none.push({ rid, t: null, kind: "none", status: STOP_NO_TIME.scheduled });
   }
-  return stationList(rows.sort((a, b) => a.t - b.t), now);
+  const more = stationList(all, now).filter((r) => !timed.includes(r) && !hidden.includes(r.rid));   // later buses
+  return timed.concat(more.slice(0, Math.max(0, max - timed.length - none.length))).sort((a, b) => a.t - b.t).concat(none);
+}
+
+/**
+ * A line with no time at this stop: its badge, name and why (STOP_NO_TIME), as a row that opens the line. Trusted HTML.
+ * @param {{rid:string, status:string}} a
+ * @param {object} state
+ * @returns {string}
+ */
+export function noTimeRow(a, state) {
+  const long = state.routes?.[a.rid]?.long || nameOf(state, a.rid);
+  return `<button type="button" class="row arr is-notime" data-action="route:open" data-id="${esc(a.rid)}" aria-label="${esc(`Route ${nameOf(state, a.rid)}, ${long}, ${a.status.toLowerCase()}`)}">`
+    + `${routeChip(a.rid, state.routes)}<span class="grow"><span class="prim">${esc(long)}</span><span class="sec">${esc(a.status)}</span></span></button>`;
 }
 
 /** The next bus at a stop for the collapsed header: the first live or est. time in minutes (never a far est.; Scheduled rows are not in stationTimes). */
@@ -89,7 +121,7 @@ export function metaStop(state, now = nowS()) {
   return nameOf(state, a.rid) + (num ? ", " + num : "") + " · " + t;
 }
 
-/** Max arrivals listed on the stop screen. */
+/** Max rows on the stop screen (every line's next row always stays, even past it). */
 export const MAX_ARRIVALS = 10;
 
 /**
@@ -150,22 +182,25 @@ export function renderStop(state, now = nowS(), o = {}) {
   h += '<h3 class="v-h">Arrivals</h3>';
   if (!state.liveLoaded) h += skeleton(3);
   else {
-    const arr = stopRows(state, id, now, o).slice(0, MAX_ARRIVALS);
-    const timed = arr.filter((a) => a.kind !== "sched"), card = () => '<div class="v-card v-arrivals">' + arr.map((a) => arrivalRow(a, state, { now, action: "route:open" })).join("") + "</div>";
+    const arr = stopRows(state, id, now, o);
+    const timed = arr.filter((a) => a.kind === "live" || a.kind === "est"), sch = arr.some((a) => a.kind === "sched");
+    const running = (state.buses || []).length > 0;
+    const card = () => '<div class="v-card v-arrivals">' + arr.map((a) => (a.kind === "none" ? noTimeRow(a, state) : arrivalRow(a, state, { now, action: "route:open" }))).join("") + "</div>";
     const marks = new Set(arr.map((a) => (a.kind === "est" && !timeWords(a, now)?.far ? "est" : a.kind)));
     const notes = [marks.has("est") ? ETA_NOTES.est : "", marks.has("sched") ? ETA_NOTES.sched : ""].filter(Boolean).join(" ");
-    if (timed.length || (arr.length && !liveUnknown(state, now))) {
+    // rows when any line has a time, or a Scheduled time, or a bus runs; else (nothing reports) the messages below
+    if (!liveUnknown(state, now) && (timed.length || sch || (arr.length && running))) {
       h += card();
-      if (!timed.length) h += `<p class="v-sec v-schednote">${esc(SCHED_ONLY_NOTE)}</p>`;
+      if (!timed.length && sch) h += `<p class="v-sec v-schednote">${esc(SCHED_ONLY_NOTE)}</p>`;
       if (notes) h += `<p class="v-foot v-etanote">${esc(notes)}</p>`;
-      if (!timed.length && !(state.buses || []).length) h += noBusHelpHTML(state, now, { primary: false });
+      if (!timed.length && !running) h += noBusHelpHTML(state, now, { primary: false });
     } else {
-      const running = (state.buses || []).length > 0, silent = !running && silentService(state, now);   // empty feed, routes scheduled
+      const silent = !running && silentService(state, now);   // empty feed, routes scheduled
       const here = silent ? scheduledRoutes(state, now, { among: shown }) : [];
       h += liveUnknown(state, now) ? emptyState("Live times unavailable", "Can't reach the shuttle feed, so we can't tell when the next bus comes.", { icon: "wifi-off" })   // feed outage != no service
         : here.length ? emptyState("No live times right now", silentText(state, here, now, OFFICIAL_PHONE), { icon: "antenna-off" })
         : emptyState("No upcoming arrivals", running ? "Nothing is predicted at this stop right now." : silent ? "No visible route at this stop is scheduled right now." : "No shuttles are running right now.", { icon: "bus-front" });
-      if (arr.length) h += card() + `<p class="v-sec v-schednote">${esc(SCHED_ONLY_NOTE)}</p>` + (notes ? `<p class="v-foot v-etanote">${esc(notes)}</p>` : "");   // feed down: the timetable still
+      if (liveUnknown(state, now) && arr.some((a) => a.kind !== "none")) h += card() + (sch && !timed.length ? `<p class="v-sec v-schednote">${esc(SCHED_ONLY_NOTE)}</p>` : "") + (notes ? `<p class="v-foot v-etanote">${esc(notes)}</p>` : "");   // feed down: the times it still has
       if (!running) h += noBusHelpHTML(state, now, { primary: false });   // "Directions to here" stays the one primary action
     }
   }

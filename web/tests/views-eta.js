@@ -52,7 +52,7 @@ test("stop eta: Passio's filler is never a live time; the bus's own estimate tak
   eq(r[1].label, "Route R1, Red Line, arrives in about 5 minutes, estimated");
   eq(text(renderStop(s, NOW, { ride }), ".v-etanote"), [ETA_NOTES.est], "the mark is explained under the list");
   _resetEta();
-  eq(stopRows(s, "S2", NOW).map((r) => r.rid), ["R2"], "no ride data: nothing invented (the filler stays hidden)");
+  eq(stopRows(s, "S2", NOW).map((r) => [r.rid, r.kind, r.status || ""]), [["R2", "live", ""], ["R1", "none", "Running, no time here yet"]], "no ride data: nothing invented (the filler stays hidden); the running line says so");
 }));
 
 test("stop eta: a route scheduled now that no bus gives a time here shows the timetable's next time, marked Scheduled", lines(() => {
@@ -70,7 +70,7 @@ test("stop eta: a route scheduled now that no bus gives a time here shows the ti
   // not scheduled now (R1 = weekdays 7 AM to 7:25 PM): no Scheduled time
   eq(stopRows({ ...f, service: serviceFixture() }, "S1", NOW, { ride }).map((x) => x.kind), ["live"]);
   // the timetable not loaded yet: none (the page fills in once data/timetable.js has it)
-  eq(stopRows({ ...f, timetable: null }, "S1", NOW, { ride }).map((x) => x.kind), ["live"]);
+  eq(stopRows({ ...f, timetable: null }, "S1", NOW, { ride }).map((x) => [x.kind, x.status || ""]), [["live", ""], ["none", "Scheduled now, no live location"]], "until it loads: the line says it is scheduled");
 }));
 
 test("stop eta: only Scheduled times: the note says no bus confirms them, with the official number", lines(() => {
@@ -141,3 +141,29 @@ test("my routes eta: a favorite's next time is never Passio's filler", lines(asy
   ok(row, "the favorite row");
   ok(/in 4 min/.test(row.getAttribute("aria-label")) && !/in 2 min/.test(row.getAttribute("aria-label")), row.getAttribute("aria-label"));
 }));
+
+test("stop lines (owner 2026-11-30): every line serving the stop shows its next time and which bus, never a blank", () => {
+  _resetEta();
+  // the shipped per-line rule: the fixture's R1 is not in the table, so its estimate is the stops-away words
+  const s = base();
+  const r = rows(renderStop(s, NOW, { ride }));
+  eq(r.map((x) => [x.eta, x.sec]), [["4 min", "Live · Bus 202"], ["1 stop away", "Not live · Bus 101"]], "each line: its time and its bus");
+  eq(r[1].label, "Route R1, Red Line, 1 stop away, not live");
+  // a line's next row always stays, past the row limit
+  eq(stopRows(s, "S2", NOW, { ride, max: 1 }).map((x) => x.rid), ["R2", "R1"]);
+  // later buses of a line fill the list by time (Bus 1 and Bus 2 both listed)
+  const two = base({ stopId: "S1" });
+  two.buses = [...two.buses, { vehicle: { id: "v3", label: "103" }, position: { latitude: 41.7935, longitude: -87.597 }, trip: { trip_id: "t3", route_id: "R1" }, timestamp: NOW - 5, stop_id: "S3", current_stop_sequence: 3 }];
+  const rr = stopRows(two, "S1", NOW, { ride }).filter((x) => x.rid === "R1");
+  eq(rr.map((x) => [x.kind, x.vehicleId, x.t - NOW]), [["live", "v1", 120], ["live", "v3", 1500]]);
+  ok(text(renderStop(two, NOW, { ride }), ".v-arrivals .sec").some((t) => t.includes("Bus 2")), "the second bus is named too");
+  // a running line with no time here: a row that says so and opens the line
+  const quiet = base({ stopId: "S1" });
+  quiet.trips = [];
+  const d = document.createElement("div");
+  d.innerHTML = renderStop(quiet, NOW, { ride });
+  const nt = d.querySelector(".row.arr.is-notime");
+  ok(nt && nt.dataset.action === "route:open" && nt.dataset.id === "R1", "opens the line");
+  eq(nt.querySelector(".sec").textContent, "Running, no time here yet");
+  eq(nt.getAttribute("aria-label"), "Route R1, Red Line, running, no time here yet");
+});

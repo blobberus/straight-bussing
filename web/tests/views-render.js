@@ -171,7 +171,8 @@ test("stop: arrivals, chips, address, updated, directions buttons", () => {
 
 test("stop: stale, empty, hidden, missing", () => {
   ok(renderStop(fixture({ stopId: "S1", lastOk: NOW - 400, feedTs: NOW - 400 }), NOW).includes("Last live update"));
-  ok(renderStop(fixture({ stopId: "S1", trips: [] }), NOW).includes("No upcoming arrivals"));
+  ok(renderStop(fixture({ stopId: "S1", trips: [] }), NOW).includes("Running, no time here yet"), "a running line with no time here says so (owner 2026-11-30), never a blank");
+  ok(renderStop(fixture({ stopId: "S1", trips: [], buses: [] }), NOW).includes("No upcoming arrivals"));
   const hid = renderStop(fixture({ stopId: "S1", hiddenRoutes: ["R1"] }), NOW);
   ok(hid.includes("1 hidden route") && !hid.includes("Red Line"));
   ok(renderStop(fixture({ stopId: "nope" }), NOW).includes("Stop not found"));

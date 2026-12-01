@@ -1809,9 +1809,17 @@ sb-v2-97).
   for Bus 2"). The footer explains each mark shown: only live "Times are live predictions. Bus positions are
   approximate."; otherwise ETA_NOTES.live ("Unmarked times are live predictions. ...") + ETA_NOTES.est / .sched; a
   stale feed's note replaces the first sentence. css: views.css `.v-tleta.is-far` (words at the row detail size).
-- *Stop page* (ui/views/stop.js `stopRows`): stationTimes for the visible routes + a Scheduled row for each visible route
-  scheduled now that no bus gives a time here, by time; `core/eta.js stationList`: an estimate past 10 min only for a
-  route with no sooner time in the list (a line with four buses shows one "stops away" row, not four). The row says
+- *Stop page* (ui/views/stop.js `stopRows`; owner 2026-11-30: "Stations and clicking on them should show the next
+  arrival time and which bus on the line"): every visible line serving the stop that runs or is scheduled now always
+  gets a row with its next time and its bus ("Live · Bus 2", "est. · Bus 2", "Not live · Bus 2"; one bus on the line:
+  its fleet label "Bus 1651"): its first stationTimes row, else a Scheduled row while it is scheduled now; later buses
+  fill the list by time up to MAX_ARRIVALS (10; every line's first row stays past it); `core/eta.js stationList`: an
+  estimate without minutes only for a line with no sooner time (a line with four buses shows one "stops away" row,
+  not four). A line that runs or is scheduled now with no time here gets a row that says why (`STOP_NO_TIME`:
+  "Running, no time here yet", "Scheduled now, no live location"; `noTimeRow`, opens the line), after the timed rows;
+  when no bus reports at all the silent-service message stays instead. A closed line is not listed. stationTimes
+  merges a bus's own live time up to `SAME_VISIT_S` (180 s) after its estimate into one row (Passio files a bus's next
+  stop under its next trip; the stop listed the bus twice). The row says
   its kind in the Live label's place ("est. · Bus 2", "Not live", "Scheduled"); a line under the list explains the
   marks (`.v-etanote`); only Scheduled times: `SCHED_ONLY_NOTE` ("No bus is sending a live time here, so we can't
   confirm the scheduled times. Call 773.702.8181 before you rely on them.") and the no-bus help when nothing reports;
