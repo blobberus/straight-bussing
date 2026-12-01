@@ -127,3 +127,14 @@ test("nearby eta: compact rows say the kind in words; no leave time where no min
   const fav = favoritesHTML({ ...s, favStops: ["S2"] }, now);
   ok(/in 4 minutes/.test(fav) && !/in 2 minutes/.test(fav), "R1's filler 2 min at Library is not the next bus; Blue Loop's live 4 min is");
 });
+
+test("my routes eta: a favorite's next time is never Passio's filler", async () => {
+  const { renderMyRoutes } = await import("../js/ui/views/myroutes.js");
+  _resetEta();
+  const h = renderMyRoutes({ ...base(), view: "myroutes", favStops: ["S2"] }, NOW);
+  const d = document.createElement("div");
+  d.innerHTML = h;
+  const row = [...d.querySelectorAll("button")].find((b) => b.dataset.action === "stop:open" && b.dataset.id === "S2");
+  ok(row, "the favorite row");
+  ok(/in 4 min/.test(row.getAttribute("aria-label")) && !/in 2 min/.test(row.getAttribute("aria-label")), row.getAttribute("aria-label"));
+});
