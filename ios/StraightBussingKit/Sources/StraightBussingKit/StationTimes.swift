@@ -298,6 +298,28 @@ public enum StationTimes {
         }
     }
 
+    /// The time a route page shows at one station (web ui/views/route.js stationTime). A picked bus: its own for one lap
+    /// (`own` = its `busTimes`: live, else est.), past its lap its own later live time (its next trip), else nil (never
+    /// another bus's or the timetable's). Else the route's next (`stationTimes`: a live Passio time, filler never; else the
+    /// est. of a bus of the route); none and `sched` (the route is scheduled now): the timetable's next time there (kind
+    /// `.sched`; nil without a timetable).
+    public static func stationTime(_ S: StaticData, _ L: LiveState, rid: String, stopId: String, now: Double,
+                                   picked: VehiclePosition? = nil, own: [BusTime]? = nil, sched: Bool = false,
+                                   ride: Ride? = nil, laps: Laps? = nil, instances: [Timetable.Instance]? = nil) -> StationTime? {
+        if let picked {
+            if let mine = (own ?? busTimes(S, L, bus: picked, now: now, ride: ride)).first(where: { $0.stopId == stopId }) {
+                return StationTime(rid: rid, t: mine.t, kind: mine.kind, bus: picked.vehicle.label, vehicleId: picked.vehicle.id,
+                                   tripId: picked.trip.tripId, away: mine.away)
+            }
+            let k = BusNumbers.key(picked)
+            return stationTimes(S, L, stopId: stopId, routeId: rid, now: now, ride: ride, laps: laps)
+                .first { $0.kind == .live && k != nil && $0.vehicleId == k }
+        }
+        if let row = stationTimes(S, L, stopId: stopId, routeId: rid, now: now, ride: ride, laps: laps).first { return row }
+        guard sched, let t = scheduledAt(S.timetable, rid: rid, stopId: stopId, now: now, instances: instances) else { return nil }
+        return StationTime(rid: rid, t: t, kind: .sched)
+    }
+
     /// The route's scheduled trips around now for `scheduledAt` (compute once per route and minute).
     public static func scheduledInstances(_ tt: TimetableData?, rid: String, now: Double) -> [Timetable.Instance] {
         guard let tt, tt.routes[rid] != nil, now.isFinite else { return [] }

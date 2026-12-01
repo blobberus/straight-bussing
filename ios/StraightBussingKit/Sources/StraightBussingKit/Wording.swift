@@ -426,6 +426,29 @@ public enum StationSearch {
 
 /// Route detail words (web ui/views/route.js busPositions).
 public enum RouteText {
+    /// A station's time for VoiceOver, after the stop's name (web route.js stationSay): "next bus in 3 min", "Bus 2 in about
+    /// 5 min, estimated", "next bus is 3 stops away, not live", "a bus is heading here, not live", "next bus scheduled
+    /// 1:15 PM, not live"; no time: "no prediction" ("no prediction for Bus 2"). `who`: "next bus" / "Bus 2"; `shown`:
+    /// `StationTimes.words` of `row`; `pick`: the picked bus's name.
+    public static func stationSay(_ who: String, _ row: StationTimes.StationTime?, _ shown: StationTimes.Shown?, pick: String = "") -> String {
+        guard let shown, let row else { return pick.isEmpty ? "no prediction" : "no prediction for \(pick)" }
+        if shown.far {
+            if (row.away ?? 0) > 0 { return "\(who) is \(shown.say)" }
+            return "\(who == "next bus" ? "a bus" : who) is heading here, \(StationTimes.Words.notLiveSay)"
+        }
+        return "\(who) \(shown.say)"
+    }
+
+    /// The route page's footer (web route.js stationFoot): what the times are, one sentence per mark shown. Only live
+    /// times: "Times are live predictions. Bus positions are approximate."; with est. or Scheduled times (or "Not live"):
+    /// "Unmarked times are live predictions. ..." + the est. / Scheduled sentences (`StationTimes.Notes`). A stale feed's
+    /// note replaces the first sentence. `kinds`: "live", "est", "far", "sched".
+    public static func stationFoot(_ kinds: Set<String>, stale: String? = nil) -> String {
+        let est = kinds.contains("est"), sch = kinds.contains("sched"), marked = est || sch || kinds.contains("far")
+        let first = stale ?? (marked ? StationTimes.Notes.live : "Times are live predictions. Bus positions are approximate.")
+        return [first, est ? StationTimes.Notes.est : "", sch ? StationTimes.Notes.sched : ""].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     public struct BusSpot: Hashable, Sendable {
         /// The rail marker's text: "Bus 2" for a numbered bus (`BusNumbers`, owner 2026-10-30), else the fleet label.
         public var label: String

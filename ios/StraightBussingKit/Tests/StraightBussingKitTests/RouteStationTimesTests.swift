@@ -1,0 +1,116 @@
+import XCTest
+@testable import StraightBussingKit
+
+/// The route page's station times (web tests/route-eta.js on views-fixtures.js; owner 2026-11-20: "Shouldn't each station
+/// have a predicted arrival time when viewing it?"): R1 Main & 1st > Library > Hospital, bus v1 (label 101) heading to Main
+/// & 1st; Passio's trip update gives Main & 1st 2 min and Library / Hospital its filler (+2 s, +4 s).
+final class RouteStationTimesTests: XCTestCase {
+    let NOW = 1_800_000_000.0   // Fri Jan 15 2027 2:00 AM Chicago
+    let S = StaticData(routes: ["R1": Route(id: "R1", short: "R1", long: "Red Line")],
+                       stops: ["S1": Stop(id: "S1", name: "Main & 1st", lat: 41.79, lon: -87.6),
+                               "S2": Stop(id: "S2", name: "Library", lat: 41.792, lon: -87.6),
+                               "S3": Stop(id: "S3", name: "Hospital", lat: 41.795, lon: -87.595)],
+                       routeStops: ["R1": ["S1", "S2", "S3"]])
+    /// Riding minutes: Main & 1st > Library 3, Library > Hospital 4 (data/segments.json stand-in).
+    let ride: StationTimes.Ride = { rid, a, b in rid == "R1" ? (["S1>S2": 3, "S2>S3": 4] as [String: Double])["\(a)>\(b)"] : nil }
+    var v1: VehiclePosition {
+        VehiclePosition(vehicle: .init(id: "v1", label: "101"), latitude: 41.789, longitude: -87.6, trip: .init(tripId: "t1", routeId: "R1"),
+                        timestamp: NOW - 5, stopId: "S1", currentStopSequence: 1)
+    }
+    func filler() -> LiveState {
+        var l = LiveState()
+        l.buses = [v1]
+        l.trips = StationTimes.markFiller([TripUpdate(trip: .init(tripId: "t1", routeId: "R1"), vehicle: .init(id: "v1", label: "101"), stopTimeUpdates: [
+            StopTimeUpdate(stopId: "S1", arrival: NOW + 120), StopTimeUpdate(stopId: "S2", arrival: NOW + 122), StopTimeUpdate(stopId: "S3", arrival: NOW + 124)])])
+        return l
+    }
+    func at(_ L: LiveState, _ stop: String, picked: VehiclePosition? = nil, sched: Bool = false, S: StaticData? = nil) -> StationTimes.StationTime? {
+        StationTimes.stationTime(S ?? self.S, L, rid: "R1", stopId: stop, now: NOW, picked: picked, sched: sched, ride: ride)
+    }
+    func text(_ row: StationTimes.StationTime?) -> String {
+        guard let row, let w = StationTimes.words(row, now: NOW, locale: Locale(identifier: "en_US")) else { return "" }
+        return w.tag.isEmpty ? w.text : "\(w.text) \(w.tag)"
+    }
+
+    /// Passio's filler is never a live time: those stations get est. times from the bus (2 + 3, + 4 min).
+    func testFillerStationsGetEstimates() {
+        let L = filler()
+        XCTAssertEqual(["S1", "S2", "S3"].map { text(at(L, $0)) }, ["2 min", "~5 min est.", "~9 min est."])
+        XCTAssertEqual(at(L, "S1")?.kind, .live)
+        XCTAssertEqual(at(L, "S2")?.kind, .est)
+        var none = L
+        none.buses = []; none.trips = []
+        XCTAssertNil(at(none, "S1"), "nothing reports, not scheduled: nil")
+        XCTAssertNil(at(none, "S1", sched: true), "scheduled now but no timetable: nil")
+    }
+
+    /// A route scheduled now with no reporting bus shows the timetable's next time (kind .sched); a station a reporting bus
+    /// cannot reach gets it too, the bus's stations keep theirs.
+    func testScheduledWhereNoBusGivesATime() {
+        let mid = NOW - 2 * 3600   // Chicago midnight
+        var withTT = S
+        withTT.timetable = TimetableData(services: ["S": .init(days: "1111111", start: "2026-01-01", end: "2027-12-31")],
+                                         routes: ["R1": [.init(stops: ["S1", "S2", "S3"], t: [0, 120, 300], starts: ["S": [7500, 9300]])]])
+        let empty = LiveState()
+        XCTAssertEqual(["S1", "S2", "S3"].map { at(empty, $0, sched: true, S: withTT)?.t }, [mid + 7500, mid + 7620, mid + 7800])
+        XCTAssertEqual(at(empty, "S1", sched: true, S: withTT)?.kind, .sched)
+        XCTAssertNil(at(empty, "S1", sched: false, S: withTT), "not scheduled now: no Scheduled time")
+        // a bus of R1 heading to Library: Main & 1st is behind it (a line, not a loop)
+        var L = LiveState()
+        L.buses = [VehiclePosition(vehicle: .init(id: "v1", label: "101"), latitude: 41.791, longitude: -87.6, trip: .init(tripId: "t1", routeId: "R1"),
+                                   timestamp: NOW - 5, stopId: "S2", currentStopSequence: 2)]
+        L.trips = [TripUpdate(trip: .init(tripId: "t1", routeId: "R1"), vehicle: .init(id: "v1", label: "101"),
+                              stopTimeUpdates: [StopTimeUpdate(stopId: "S2", stopSequence: 2, arrival: NOW + 60)])]
+        XCTAssertEqual(["S1", "S2", "S3"].map { at(L, $0, sched: true, S: withTT)?.kind }, [.sched, .live, .est])
+        XCTAssertEqual(text(at(L, "S3", sched: true, S: withTT)), "~5 min est.")
+        // picked: behind the bus no time (the timetable's would be another bus)
+        XCTAssertNil(at(L, "S1", picked: L.buses[0], S: withTT))
+    }
+
+    /// A picked bus shows its own times (live, else est.), never another bus's.
+    func testPickedBusOwnTimes() {
+        let L = filler()
+        XCTAssertEqual(["S1", "S2", "S3"].map { text(at(L, $0, picked: v1)) }, ["2 min", "~5 min est.", "~9 min est."])
+        XCTAssertEqual(at(L, "S2", picked: v1)?.vehicleId, "v1")
+        XCTAssertEqual(at(L, "S3", picked: v1)?.away, 2)
+    }
+
+    /// An estimate past estMaxMin says how many stops away the bus is, not live.
+    func testFarEstimate() {
+        let long: StationTimes.Ride = { rid, a, b in rid == "R1" ? (["S1>S2": 3, "S2>S3": 12] as [String: Double])["\(a)>\(b)"] : nil }
+        let row = StationTimes.stationTime(S, filler(), rid: "R1", stopId: "S3", now: NOW, ride: long)
+        XCTAssertEqual(text(row), "2 stops away Not live", "Hospital at about 17 min")
+        let w = row.flatMap { StationTimes.words($0, now: NOW) }
+        XCTAssertEqual(RouteText.stationSay("next bus", row, w), "next bus is 2 stops away, not live")
+    }
+
+    /// stationSay: the words a screen reader hears after the stop's name (web route.js stationSay).
+    func testStationSay() {
+        func row(_ dt: Double, _ k: StationTimes.Kind, away: Int? = nil) -> StationTimes.StationTime { .init(rid: "R1", t: NOW + dt, kind: k, away: away) }
+        func say(_ r: StationTimes.StationTime, _ who: String = "next bus") -> String {
+            RouteText.stationSay(who, r, StationTimes.words(r, now: NOW, locale: Locale(identifier: "en_US")))
+        }
+        XCTAssertEqual(say(row(180, .live)), "next bus in 3 min")
+        XCTAssertEqual(say(row(20, .live)), "next bus now")
+        XCTAssertEqual(say(row(300, .est, away: 1)), "next bus in about 5 min, estimated")
+        XCTAssertEqual(say(row(1500, .est, away: 3)), "next bus is 3 stops away, not live")
+        XCTAssertEqual(say(row(1500, .est, away: 0)), "a bus is heading here, not live")
+        XCTAssertEqual(say(row(1500, .est, away: 0), "Bus 2"), "Bus 2 is heading here, not live")
+        let c = TimeFmt.clock(NOW + 900, locale: Locale(identifier: "en_US"))
+        XCTAssertEqual(say(row(900, .sched)), "next bus scheduled \(c), not live")
+        XCTAssertEqual(RouteText.stationSay("next bus", nil, nil), "no prediction")
+        XCTAssertEqual(RouteText.stationSay("Bus 2", nil, nil, pick: "Bus 2"), "no prediction for Bus 2")
+    }
+
+    /// The footer explains each mark shown, one sentence each (web route.js stationFoot).
+    func testStationFoot() {
+        let N = StationTimes.Notes.self
+        XCTAssertEqual(RouteText.stationFoot(["live"]), "Times are live predictions. Bus positions are approximate.", "only live times: as before")
+        XCTAssertEqual(RouteText.stationFoot([]), "Times are live predictions. Bus positions are approximate.")
+        XCTAssertEqual(RouteText.stationFoot(["live", "est"]), "\(N.live) \(N.est)")
+        XCTAssertEqual(RouteText.stationFoot(["live", "sched"]), "\(N.live) \(N.sched)")
+        XCTAssertEqual(RouteText.stationFoot(["far"]), N.live, "Not live explains itself")
+        XCTAssertEqual(RouteText.stationFoot(["est", "sched"]), "\(N.live) \(N.est) \(N.sched)")
+        XCTAssertEqual(RouteText.stationFoot(["est"], stale: "Live data delayed."), "Live data delayed. \(N.est)", "a stale feed's note comes first")
+    }
+}
