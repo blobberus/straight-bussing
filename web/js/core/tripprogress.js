@@ -349,8 +349,20 @@ function evalBus(l, S, now, ctx) {
       V.pos = V.idx < 0 ? -1 : V.pos - from;
     }
   }
-  // live ETAs from the followed bus (all of its trip updates on this route, vehicleTimes)
-  const etas = V && V.tu ? etasAlong(vehicleTimes(S.trips, V.tu, V.id, rid), list, V.idx, now) : list.map(() => null);
+  // live ETAs from the followed bus (all of its trip updates on this route, vehicleTimes). A bus `behind` stops before the
+  // list (on a loop: its previous lap) is matched over those stops too, then they are dropped, so its times there are
+  // never taken for the list's own stops (matchTimes alone took a loop's previous-lap times at B1..B3 for the leg's
+  // B1..B3 while you wait at B0 for the bus to come round: no boarding time, and the previous lap's B3 time shown as a
+  // live alighting time; Kit TripFollowTests.testBoardingAtTheLoopStart, ported 2026-11-30)
+  const lead = [];
+  if (W && V && V.idx < 0 && V.behind > 0 && from < w.length && W.n > 0) {
+    const k0 = w[from];
+    for (let j = V.behind; j >= 1; j--) {
+      const k = W.loop ? (((k0 - j) % W.n) + W.n) % W.n : k0 - j;
+      if (k >= 0 && k < W.n) lead.push(W.order[k]);
+    }
+  }
+  const etas = V && V.tu ? etasAlong(vehicleTimes(S.trips, V.tu, V.id, rid), lead.concat(list), lead.length ? 0 : V.idx, now).slice(lead.length) : list.map(() => null);
   out.stops = list.map((id, k) => {
     let st = "upcoming";
     if (done) st = "passed";

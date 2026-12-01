@@ -336,3 +336,24 @@ test("stopTimes: live where Passio has it, else scaled / added schedule ride, ne
   eq(lap.map((x) => x && (x.t - NOW) / 60), [1, 2, 3, 4, 5], "counts up round the lap");
 });
 
+
+// iOS-first case (Kit TripFollowTests.testBoardingAtTheLoopStart, 2026-10-11; web gap since 5bff1b02, fixed 2026-11-30):
+// you wait at the loop's START (B0) for the bus to come round; it just left B0 and is 3 stops before it (behind 3), so
+// its times at B1..B3 are its previous lap's. They must never be taken for the leg's own B1..B3: the boarding time is
+// its next visit at B0, and the alighting time is never the previous lap's B3 shown as live (ship checklist 2).
+test("loop start: waiting at a loop's first stop, the bus's previous-lap times are never the leg's own (live alighting time)", () => {
+  const j = { kind: "plan", rids: ["G"], label: "To X", to: "X", t0: NOW - 60, legs: [
+    { type: "bus", rid: "G", board: { id: "B0", name: "Ratner East" }, alight: { id: "B3", name: "Lake Park & 53rd <b>" }, tripId: "tG1", boardT: NOW - 20, alightT: NOW + 400, source: "live", waitLive: true },
+    { type: "walk", min: 2, toName: "X" }] };
+  const live = (user) => baseState({ user, buses: [bus("v301", "301", "G", "tG1", "B0", "B1", 0.2)],
+    trips: [trip("tG1", "G", "v301", "301", [["B0", -20], ["B1", 60], ["B2", 180], ["B3", 400], ["B0", 600]])] });
+  let b = busLeg(tripProgress(j, live(null), NOW));
+  eq([b.vehicle.idx, b.vehicle.behind, b.stopsAway], [-1, 3, 3], "the bus is 3 stops before B0");
+  eq([b.boardEta, b.boardLive, b.alightEta], [NOW - 20, true, NOW + 400]);
+  // in the stop's own timing (you at B0, a minute later): the next visit at B0 is the boarding time; B3 after it is an estimate
+  const atB0 = { lat: stops.B0.lat, lon: stops.B0.lon + 0.0008 };
+  const p = tripProgress(j, live(atB0), NOW + 60);
+  b = busLeg(p);
+  eq([p.legs[0].phase, b.stopsAway, b.boardEta], ["waiting", 3, NOW + 600], "boards on the bus's next visit at B0");
+  eq([b.alightEta, b.alightLive], [NOW + 1020, false], "never the previous lap's B3 (NOW + 400) as a live time");
+});
