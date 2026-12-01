@@ -137,10 +137,11 @@ struct FavoriteRow: View {
     let editing: Bool
     var body: some View {
         let name = model.staticData.stops[id]?.name ?? id
-        let a = model.liveLoaded ? model.arrivals(at: id).first : nil
-        let num = a.map { BusNumbers.arrivalName($0, numbers: model.busNumbers) } ?? ""   // "Bus 2" on a line with several buses (owner 2026-11-06)
-        let sub = a.map { model.longName($0.rid) + (num.isEmpty ? "" : " \u{00B7} " + num) } ?? (model.liveOutage ? "Live times unavailable"
-            : model.liveLoaded ? "No upcoming buses on your visible routes" : "Waiting for live data")
+        // the next time at the station (2026-11-20, web myroutes.js): live, else the est. of a bus of a visible route (filler never)
+        let a = model.liveLoaded ? model.nearbyRows(at: id).first : nil
+        let num = a.map { BusNumbers.arrivalName($0.arrival, numbers: model.busNumbers) } ?? ""   // "Bus 2" on a line with several buses (owner 2026-11-06)
+        let sub = a.map { RowText.subText(long: model.longName($0.rid), tag: StationTimes.kindTag($0, now: model.now), num: num) }
+            ?? (model.liveOutage ? "Live times unavailable" : model.liveLoaded ? "No upcoming buses on your visible routes" : "Waiting for live data")
         let m = a.map { max(0, TimeFmt.minsUntil($0.t, from: model.now)) } ?? 0
         Button { if !editing { model.push(.stop(id)) } } label: {
             HStack(spacing: 10) {
@@ -152,14 +153,14 @@ struct FavoriteRow: View {
                     }
                 }
                 Spacer()
-                if let a, !editing { EtaText(t: a.t, now: model.now, stale: model.isStale) }
+                if let a, !editing { StationEtaText(row: a, now: model.now, stale: model.isStale) }
             }
             .frame(minHeight: 48)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name + (a.map { ", next bus \(model.longName($0.rid))\(num.isEmpty ? "" : ", " + num + ",") in \(m) min" } ?? ", " + sub))
+        .accessibilityLabel(name + (a.map { ", next bus \(model.longName($0.rid))\(num.isEmpty ? "" : ", " + num + ",") \($0.kind == .est ? StationTimes.when($0, now: model.now) : "in \(m) min")" } ?? ", " + sub))
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -268,9 +269,10 @@ struct CustomRouteLine: View {
     let rid: String
     let highlighted: Bool
 
-    /// Next arrival of the route at its stop nearest you (within 1.5 km), or nil without location; `num` names its bus as
-    /// on the map badge on a line with several buses ("Bus 2", else "").
-    var nearestNext: (t: Double, stop: String, num: String)? {
+    /// Next time of the route at its stop nearest you (within 1.5 km): live, else est. (`est`; web myroutes.js, 2026-11-20;
+    /// none past 10 min), or nil without location; `num` names its bus as on the map badge on a line with several buses
+    /// ("Bus 2", else "").
+    var nearestNext: (t: Double, stop: String, num: String, est: Bool)? {
         guard let u = model.user, model.liveLoaded else { return nil }
         var best: (sid: String, d: Double)? = nil
         for sid in Set(model.staticData.routeStops[rid] ?? []) {
@@ -278,8 +280,8 @@ struct CustomRouteLine: View {
             let d = Geo.hav(u, s.coord)
             if best == nil || d < best!.d { best = (sid, d) }
         }
-        guard let b = best, b.d <= 1500, let a = model.arrivals(at: b.sid, routeId: rid).first else { return nil }
-        return (a.t, model.staticData.stops[b.sid]?.name ?? b.sid, BusNumbers.arrivalName(a, numbers: model.busNumbers))
+        guard let b = best, b.d <= 1500, let a = model.routeRow(at: b.sid, routeId: rid) else { return nil }
+        return (a.t, model.staticData.stops[b.sid]?.name ?? b.sid, BusNumbers.arrivalName(a.arrival, numbers: model.busNumbers), a.kind == .est)
     }
 
     var body: some View {
@@ -289,7 +291,10 @@ struct CustomRouteLine: View {
             : Operating.noLiveStatus(rid, buses: model.buses, service: model.staticData.service, now: model.now)
                 ?? Schedule.restingText(model.staticData.service, rid, model.now)
         let off = hidden ? (model.routeState.journey != nil ? " \u{00B7} Not on this trip" : " \u{00B7} Hidden on map") : ""
-        let next = hidden ? "" : nearestNext.map { " \u{00B7} \($0.num.isEmpty ? "" : $0.num + " in ")\(model.isStale ? "~" : "")\(max(0, TimeFmt.minsUntil($0.t, from: model.now))) min at \($0.stop)" } ?? ""
+        // "· Bus 2 in 4 min at X"; an estimate "· ~5 min est. at X" (at least 1 min, never "Now")
+        let next = hidden ? "" : nearestNext.map { nx in
+            " \u{00B7} \(nx.num.isEmpty ? "" : nx.num + " in ")\(model.isStale || nx.est ? "~" : "")\(max(nx.est ? 1 : 0, TimeFmt.minsUntil(nx.t, from: model.now))) min\(nx.est ? " " + StationTimes.Words.est : "") at \(nx.stop)"
+        } ?? ""
         HStack(spacing: 10) {
             Button { model.push(.route(rid)) } label: {
                 HStack(spacing: 10) {
