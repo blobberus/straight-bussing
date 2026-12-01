@@ -54,3 +54,5 @@ jobs:
         run: python tools/test_service_seen.py
       - name: Passio filler times (tools/passio_filler.py, DC-031; the app's rule in web core/eta.js markFiller)
         run: python tools/test_passio_filler.py
+      - name: Data breakdown (tools/data_breakdown.py -> the tables of docs/DATA-GUIDE.md)
+        run: python tools/test_data_breakdown.py
