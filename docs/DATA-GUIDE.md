@@ -480,6 +480,13 @@ word (including their own names, such as "UGo").
 | `route_ids`, `route_names`, `stop_ids` | Which routes or stops it names, separated by `;`. **Careful:** the feed sometimes uses its own route numbers, not the timetable's (the North announcement on October 14 said `38734`; North is `1075` everywhere else), so `route_names` is blank there. | `38734` |
 | `header`, `description` | The announcement's title and text, word for word. | `North Route` / `The North route will run every 30 minutes throughout the evening.` |
 
+**So far (October 14 to November 29):** 51 versions of 16 announcements, on 32 of the 47 service days. Most are
+about fewer buses: "Nightride Route Alert" (24 evenings: all evening NightRide routes every 30 minutes) and the North
+route every 30 minutes (8 versions). The rest: boarding moved at Goldblatt Pavilion (repaving on 59th Street), Night
+Ride route changes on Central and East, the 53rd Street Express every 30 minutes, a Downtown Campus Connector stop
+moved for street closures on Michigan Avenue (November 20), the Thanksgiving holiday schedule (November 26 and 27),
+and the standing "UGo Bus Route Assistance" phone help, up since collection of announcements began.
+
 **Good to know:** an announcement that was up for less than 5 minutes, or while the collector was down, can be
 missing. The first rows of October 14 have `first_seen` = when collection began, not when the operator posted them
 (`active_start` shows that). The day's announcements are also kept with the daily files on the Releases page
