@@ -877,6 +877,15 @@ def a_backstop_stands_down_next_to_a_collect_run_that_just_started():
     assert C.collect_twin(Api([me, r(8, C.COLLECT_TITLE, T - 301)]), 9, T) is None      # an ordinary overlap
     assert C.collect_twin(Api([me, r(8, "Collector idle: no buses running (checks the feed every 2 min)", T - 4)]), 9, T) is None
     assert C.collect_twin(Api([me, r(8, "Collect ground truth (backstop: collect or idle)", T - 4)]), 9, T) is None
+    # two backstops that start together (DC-032, Nov 28 3:15 PM): the later one stands down, the earlier one collects
+    bs = C.BACKSTOP_TITLE
+    assert C.collect_twin(Api([me, r(8, bs, T - 25)]), 9, T, mine=T) == (8, 25)
+    assert C.collect_twin(Api([r(8, bs, T - 25), me]), 8, T - 25 + 40, mine=T - 25) is None      # the earlier one
+    assert C.collect_twin(Api([me, r(8, bs, T)]), 9, T, mine=T) == (8, 0)                       # same second: lower id
+    assert C.collect_twin(Api([r(8, bs, T), me]), 8, T, mine=T) is None
+    assert C.collect_twin(Api([me, r(8, bs, T - 301)]), 9, T, mine=T) is None                    # an ordinary overlap
+    assert C.collect_twin(Api([me, r(8, bs, None, "pending")]), 9, T, mine=T) is None            # still parked
+    assert C.collect_twin(Api([me, r(8, "Collect ground truth (manual: collect or idle)", T - 25)]), 9, T, mine=T) is None
     assert C.collect_twin(Api([me, r(8, C.COLLECT_TITLE, None, "queued")]), 9, T) is None
     assert C.collect_twin(Api([me, r(8, C.COLLECT_TITLE, T - 4, "completed")]), 9, T) is None
     assert C.collect_twin(Api([r(9, C.COLLECT_TITLE, T - 4)]), 9, T) is None             # never myself
@@ -1035,7 +1044,7 @@ class GatedSim:
         limits = {}
         if r["mode"] == "auto":                    # an auto run with no bus becomes a short idle run itself
             mode, _ = self.gate(t)
-            if mode == "collect" and self.lockstep and C.collect_twin(self.api(r), r["id"], t):
+            if mode == "collect" and self.lockstep and C.collect_twin(self.api(r), r["id"], t, mine=t):
                 r["mode"], r["status"], r["end"] = "none", "completed", t        # rule 5: the twin carries the chain
                 self.stood_down += 1
                 return

@@ -25,7 +25,8 @@ so a 70-min run overlaps its successor by ~30 min and never more than 2 runs exi
      check. Not seen starting within CONFIRM_S = done as before.
   5. A cron backstop (mode auto) that would collect next to a collect run whose job started less than LOCKSTEP_S
      ago stands down (mode none): two runs that start together end together, and their successor can start only
-     after them, which left 49 to 148 s without a logger at seven morning starts since Oct 28 (DC-027 item 9).
+     after them, which left 49 to 148 s without a logger at seven morning starts since Oct 28 (DC-027 item 9). Next to
+     another backstop that started that recently, the later of the two stands down (98 s on Nov 28, DC-032).
   6. Kill switches: repo variable COLLECT_CHAIN=off (runs that start afterwards never dispatch), or
      disable the workflow in the Actions tab (checked before every dispatch; the keepalive step respects it).
   7. Hold (`watch --hold-after`, DC-028): from 65 min on the watcher asks every minute whether another collect.yml run's
@@ -68,6 +69,7 @@ CONFIRM_S = 600           # after a dispatch, look this long for the new run in 
 NEVER_RAN = {"startup_failure", "failure"}    # a new run that ended so within minutes never ran its job
 LOCKSTEP_S = 300          # a backstop stands down next to a collect run whose job started this recently (DC-027)
 COLLECT_TITLE = "Collect ground truth"        # collect.yml's run-name for mode collect (the chain, idle runs, by hand)
+BACKSTOP_TITLE = "Collect ground truth (backstop: collect or idle)"   # the :07/:37 cron (mode auto)
 HOLD_MARGIN_S = 60        # another run's job must have run this long before a holding logger lets go (DC-028)
 HOLD_STALE_S = 180        # truth_logger.py ignores a hold that was not renewed this long (the watcher died)
 GHOST_S = 3 * 3600        # a run still queued (no job) this long after it was created is one GitHub left behind (DC-032)
@@ -111,18 +113,27 @@ def confirm(runs, me, since, job_started=None, skew=60):
     return None
 
 
-def collect_twin(api, me, now, within=LOCKSTEP_S):
-    """A collect run (not me) whose job started at most `within` s ago -> (run id, seconds ago), else None. Only runs
-    named COLLECT_TITLE count (mode collect: started by the chain, an idle run or by hand); another auto run may be
-    idling. Any API error: None (when unsure, collect)."""
+def collect_twin(api, me, now, within=LOCKSTEP_S, mine=None):
+    """A collect run (not me) whose job started at most `within` s ago -> (run id, seconds ago), else None. Runs named
+    COLLECT_TITLE count (mode collect: started by the chain, an idle run or by hand). Another cron backstop counts only
+    when its job started before mine (the same second: the lower run id), so of two backstops that start together
+    exactly one stands down: on Nov 28, 2026 a backstop parked 2.5 h behind an idle run started at 3:15 PM next to the
+    3:15 PM backstop, and nothing logged for 98 s 70 min later (DC-032). mine: my job's start (epoch; None = other
+    backstops do not count). Such a backstop may be idling (mode sleep): it then starts a collect run itself within 2
+    min once buses run. Any API error: None (when unsure, collect)."""
     try:
         for r in api.list_runs():
-            rid = int(r.get("databaseId") or 0)
-            if rid == me or r.get("status") != "in_progress" or r.get("displayTitle") != COLLECT_TITLE:
+            rid, title = int(r.get("databaseId") or 0), r.get("displayTitle")
+            if rid == me or r.get("status") != "in_progress":
+                continue
+            if title != COLLECT_TITLE and not (mine is not None and title == BACKSTOP_TITLE):
                 continue
             t = _epoch(api.job_started(rid))
-            if t is not None and 0 <= now - t <= within:
-                return rid, now - t
+            if t is None or not 0 <= now - t <= within:
+                continue
+            if title == BACKSTOP_TITLE and (t, rid) >= (mine, me):
+                continue                    # it started after me: that one stands down
+            return rid, now - t
     except Exception:
         return None
     return None
@@ -586,7 +597,15 @@ def cmd_gate(a):
     v = G.decide(now, G.spans_around(service, now), None, ok, buses, names)
     if v.mode == "collect":
         me = int(a.run_id or os.environ.get("GITHUB_RUN_ID") or 0)
-        twin = collect_twin(GhApi(a.repo, a.ref), me, now) if me and chain_enabled() else None
+        if me and chain_enabled():
+            api = GhApi(a.repo, a.ref)
+            try:
+                mine = _epoch(api.job_started(me))
+            except Exception:
+                mine = None
+            twin = collect_twin(api, me, now, mine=mine)
+        else:
+            twin = None
         if twin:
             return emit("none", f"{v.why}; but collect run {twin[0]} started {twin[1]:.0f} s ago and carries the chain "
                                 "(two runs started together end together and leave a gap: DC-027)")
