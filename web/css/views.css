@@ -134,6 +134,9 @@
 .v-tleta { flex: none; min-width: 52px; text-align: right; font: var(--t-row-title); font-variant-numeric: tabular-nums; color: var(--label); white-space: nowrap; }
 .v-tleta.is-now { color: var(--live); }
 .v-tlwho { display: block; font: var(--t-footnote); color: var(--label-2); }   /* "Bus 2" under the time: which bus comes next (owner 2026-11-06) */
+/* station times (core/eta.js, 2026-11-20): "est." / "Scheduled" / "Not live" go in .v-tlwho under the time; an estimate past
+   EST_MAX_MIN is words, not a time ("3 stops away"), so it takes the row detail size */
+.v-tleta.is-far { font: var(--t-row-detail); }
 
 /* ---------- Alerts (10.18): one card per alert; title rowTitle, the operator's text verbatim, "Until ..." footnote ---------- */
 .v-alertlist { list-style: none; margin: 0; padding: 0; }

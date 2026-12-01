@@ -8,11 +8,17 @@
  * 2026-10-27), and the no-bus help (operator's route assistance number, 773.702.8181) follows it instead of coming
  * first (owner 2026-10-29: hours and scheduled buses by hour first). The map focuses on the route (core/visibility.js mapFocus); route:open, and a tap on the route's
  * line on the map (main.js onLineTap), also fit the map to the route shape.
+ * Station times (owner 2026-11-20: "Shouldn't each station have a predicted arrival time when viewing it?"; core/eta.js,
+ * stationTime): every station shows one time of three kinds: a live Passio time ("3 min"; Passio's filler never counts),
+ * else an estimate from where a bus of the route is ("~5 min" over "est."; past EST_MAX_MIN "3 stops away" over "Not
+ * live"), else, while the route is scheduled now, the timetable's next time there ("1:15 PM" over "Scheduled"). The
+ * footer explains each mark shown (ETA_NOTES). A closed route keeps no times.
  * Bus numbers (owner 2026-10-30, core/busnum.js): a route with 2 or more buses names them "Bus 1", "Bus 2"; a bus
- * tapped on the map (main.js onBusTap) or in "Where the buses are" is picked (store.busId): every station then shows
- * THAT bus's own next live time (none where it has no prediction), under "Showing Bus 2's times" with "Show the next
- * bus at each stop". Leaving the page or the bus going away clears it (main.js). Not picked, each station's next time
- * names its bus on a line with several ("3 min" over "Bus 2", spoken "Bus 2 in 3 min"; owner 2026-11-06,
+ * picked in "Where the buses are" (or the bus menu's "See the whole route") is picked (store.busId): every station
+ * then shows THAT bus's own time for one lap (core/eta.js busTimes: live, else est.; none where its lap does not reach;
+ * never another bus's or the timetable's), under "Showing Bus 2's times" with "Show the next bus at each stop". Leaving
+ * the page or the bus going away clears it (main.js). Not picked, each station's next time names its bus on a line
+ * with several ("3 min" over "Bus 2", "~5 min" over "est. · Bus 2", spoken "Bus 2 in 3 min"; owner 2026-11-06,
  * core/busnum.js arrivalBusName); one bus on the line: no name.
  * Line replaces line (owner 2026-11-02, ui/router.js replaceSelf): another route opened from this page (a map line or bus
  * tap) takes this page's place in the back stack, so Back returns to the menu the first route page was opened from.
@@ -22,7 +28,7 @@ import { registerAction } from "../actions.js";
 import { esc, safeColor, textOn } from "../../core/esc.js";
 import { nowS, minsUntil, ago, clockOfDay, clock24 } from "../../core/time.js";
 import { hav } from "../../core/geo.js";
-import { arrivalsFor, staleLevel, staleNote, runningText, runningCount, activeAlerts, alertText, alertRouteIds, liveUnknown } from "../../core/arrivals.js";
+import { staleLevel, staleNote, runningText, runningCount, activeAlerts, alertText, alertRouteIds, liveUnknown } from "../../core/arrivals.js";
 import { effectiveHidden } from "../../core/visibility.js";
 import { serviceHoursAt, isScheduledNow, weekSummary, upcomingChanges, hourBuses, groupHours, hourLabel, routeService, scheduleDay, departures, hourlyHeadways, headwayLine,
   scheduleTabs, hourRows, nowMinute, nextDeparture, allDay, localParts } from "../../core/schedule.js";
@@ -31,8 +37,9 @@ import { emptyState, skeleton, OFFICIAL_PHONE, liveDotHTML, segmented } from "..
 import { noLiveStatus, scheduledNoLive } from "../../core/operating.js";
 import { awayCount, awayText } from "../../core/offroute.js";
 import { noBusHelpHTML } from "./alerts.js";
-import { busKey, numberMap, busName, selectedBus, busArrival, arrivalBusName, COUNT_NOTE } from "../../core/busnum.js";
+import { busKey, numberMap, busName, selectedBus, arrivalBusName, COUNT_NOTE } from "../../core/busnum.js";
 import { TRANSITION_TEXT } from "../../core/seen.js";
+import { stationTimes, busTimes, scheduledAt, timeWords, ETA_NOTES, ETA_WORDS } from "../../core/eta.js";
 
 const STALE_BUS_S = 60;
 const DAY_NAME = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
@@ -61,6 +68,45 @@ export function etaLabel(t, now, stale) {
   if (!t) return "";
   const m = minsUntil(t, now);
   return m < 1 ? "Now" : (stale ? "~" : "") + m + " min";
+}
+
+/**
+ * The time a route page shows at one station (owner 2026-11-20; core/eta.js). A picked bus: its own for one lap
+ * (busTimes: live, else est.), past its lap its own later live time (its next trip, stationTimes), else null. Else the route's next (stationTimes: a live Passio
+ * time, filler never; else the est. of a bus of the route); none and `sched` (the route is scheduled now): the
+ * timetable's next time there (scheduledAt, kind 'sched'; null until data/timetable.json has loaded).
+ * @param {object} state store state
+ * @param {string} rid
+ * @param {string} sid
+ * @param {number} now unix seconds
+ * @param {{picked?:object|null, own?:object[]|null, sched?:boolean, ride?:Function}} [o] own: busTimes of the picked bus
+ *   (once per render); ride: riding minutes between two stops (tests; default core/eta.js defaultRide)
+ * @returns {{t:number, kind:'live'|'est'|'sched', away?:number, rid?:string, vehicleId?:string|null, tripId?:string|null}|null}
+ */
+export function stationTime(state, rid, sid, now, o = {}) {
+  if (o.picked) {
+    const mine = (o.own || busTimes(state, o.picked, now, o.ride)).find((x) => x.stopId === sid), k = busKey(o.picked);
+    return mine || stationTimes(state, sid, { routeId: rid, now, ride: o.ride }).find((a) => a.kind === "live" && a.vehicleId === k) || null;
+  }
+  const row = stationTimes(state, sid, { routeId: rid, now, ride: o.ride })[0];
+  if (row) return row;
+  return o.sched ? scheduledAt(state, rid, sid, now) : null;
+}
+
+/**
+ * What a screen reader hears for a station's time (one sentence with the stop's name; iOS RouteDetailView the same):
+ * "next bus in 3 min", "Bus 2 in about 5 min, estimated", "next bus is 3 stops away, not live", "a bus is heading
+ * here, not live", "next bus scheduled 1:15 PM, not live"; no time: "no prediction" ("no prediction for Bus 2").
+ * @param {string} who "next bus", "Bus 2"
+ * @param {{kind?:string, away?:number}|null} row
+ * @param {{say:string, far:boolean}|null} tw timeWords(row, ...)
+ * @param {string} [pname] the picked bus's name
+ * @returns {string}
+ */
+export function stationSay(who, row, tw, pname = "") {
+  if (!tw) return pname ? `no prediction for ${pname}` : "no prediction";
+  if (tw.far) return Number(row.away) > 0 ? `${who} is ${tw.say}` : `${who === "next bus" ? "a bus" : who} is heading here, ${ETA_WORDS.notLiveSay}`;
+  return `${who} ${tw.say}`;
 }
 
 /**
@@ -295,9 +341,10 @@ function statusHtml(state, rid, r, n, now) {
  * Render the route view.
  * @param {object} state store state (routeId selects the route)
  * @param {number} [now] unix seconds
+ * @param {{ride?:Function}} [o] ride: riding minutes between two stops for the est. times (tests; default data/segments.json)
  * @returns {string}
  */
-export function renderRoute(state, now = nowS()) {
+export function renderRoute(state, now = nowS(), o = {}) {
   if (!state.staticLoaded) return skeleton(6);
   const rid = state.routeId, r = state.routes?.[rid];
   if (!r) return emptyState("Route not found", "This route is not in the current schedule.") + '<button type="button" class="v-btn v-btn--secondary v-btn--block" data-action="route:all">See all routes</button>';
@@ -334,28 +381,48 @@ export function renderRoute(state, now = nowS()) {
   if (picked) h += `<div class="v-note r-busnote" role="status"><span class="v-grow v-sec">${pnote}</span><button type="button" class="v-btn v-btn--quiet" data-action="route:allbuses">Show the next bus at each stop</button></div>`;
   if (pos.length) h += `<ul class="r-buslist" aria-label="Where the buses are">${pos.map((b) => `<li${b.stale ? ' class="is-stale"' : ""}><button type="button" class="r-busbtn${b.key === pk ? " is-picked" : ""}" data-action="route:bus" data-id="${esc(b.key)}" aria-pressed="${b.key === pk}" aria-label="${esc(`${b.text}. ${b.key === pk ? "Showing its times" : "Show its times"}`)}"><span class="r-dot" style="background:${color}" aria-hidden="true"></span><span class="v-grow">${esc(b.text)}</span></button></li>`).join("")}</ul>${countNote}`;
   h += `<ol class="v-tl r-tl" style="--rc:${color}" aria-label="Stops on ${esc(r.long || r.short || "route")}, in travel order">`;
+  // a time at every station (core/eta.js): a picked bus's own times only (never another bus's or the timetable's);
+  // Scheduled only while the route is scheduled now (a closed route keeps no times)
+  const own = picked && state.liveLoaded ? busTimes(state, picked, now, o.ride) : null, sched = !picked && isScheduledNow(state.service, rid, now) === true;
+  const kinds = new Set();
   ids.forEach((sid, i) => {
-    const all = state.liveLoaded ? arrivalsFor(state, sid, { routeId: rid, nowS: now }) : [];
-    const a = picked ? busArrival(all, pk) : all[0];   // a picked bus: its own time only, never another bus's
-    const eta = etaLabel(a?.t, now, stale), name = state.stops?.[sid]?.name || sid;
-    const num = !picked && eta ? arrivalBusName(state, a) : "";   // which bus comes next, on a line with several (picked: the note says)
+    const row = state.liveLoaded ? stationTime(state, rid, sid, now, { picked, own, sched, ride: o.ride }) : null;
+    const tw = timeWords(row, now, stale), name = state.stops?.[sid]?.name || sid;
+    if (tw) kinds.add(tw.far ? "far" : row.kind);
+    const num = !picked && tw && row.kind !== "sched" ? arrivalBusName(state, row) : "";   // which bus comes next, on a line with several (picked: the note says)
     const here = busAt.get(i) || [];
     const pill = here.map((b) => `<span class="v-tlbus${b.stale ? " is-stale" : ""}${b.key === pk ? " is-picked" : ""}" style="background:${color};color:${fg}">${esc(b.name)} heading here${b.stale ? ` &middot; seen ${esc(ago(b.seen, now))}` : ""}</span>`).join("");
-    // one element for screen readers (iOS RouteDetailView): name, "next bus in N min" / "no prediction", the bus heading here
-    const who = picked ? pname : num || "next bus";
-    const old = here.find((b) => b.stale), label = `${name}${eta ? `, ${who} ` + (eta === "Now" ? "now" : "in " + eta.replace("~", "about ")) : picked ? `, no prediction for ${pname}` : ", no prediction"}${here.length ? ", a bus is heading here" + (old ? `, seen ${ago(old.seen, now)}` : "") : ""}`;
+    // one element for screen readers (iOS RouteDetailView): name, its time in words (stationSay), the bus heading here
+    const who = picked ? pname : num || "next bus", heading = !!tw && tw.far && !(Number(row.away) > 0);
+    const old = here.find((b) => b.stale), label = `${name}, ${stationSay(who, row, tw, picked ? pname : "")}${here.length && !heading ? ", a bus is heading here" : ""}${here.length && old ? `, seen ${ago(old.seen, now)}` : ""}`;
+    const sub = [tw ? tw.tag : "", num].filter(Boolean).join(" \u00b7 ");   // "est. · Bus 2" (one middle dot at most, DESIGN.md 1b)
+    const cls = !tw ? "" : tw.now ? " is-now" : tw.far ? " is-far" : row.kind === "est" ? " is-est" : row.kind === "sched" ? " is-sched" : "";
     const last = i === ids.length - 1;
     let rail = last && !loop ? "" : `<span class="r-seg" aria-hidden="true">${CHEVRON}</span>`;
     for (const b of railAt.get(i) || []) {
       const top = b.prev === null ? "18%" : last ? `calc(50% + ${Math.round(b.frac * 50)}%)` : `calc(50% + ${Math.round(b.frac * 100)}%)`;
       rail += busMarker(b, color, fg, top, b.key === pk);
     }
-    h += `<li class="v-tlstop${here.length ? " has-bus" : ""}${last && loop ? " is-loopend" : ""}">${rail}<button type="button" class="v-tlbtn" data-action="stop:open" data-id="${esc(sid)}" aria-label="${esc(label)}"><span class="v-grow"><span class="v-prim">${esc(name)}</span>${pill}</span><span class="v-tleta${eta === "Now" ? " is-now" : ""}">${esc(eta)}${num ? `<span class="v-tlwho">${esc(num)}</span>` : ""}</span></button></li>`;
+    h += `<li class="v-tlstop${here.length ? " has-bus" : ""}${last && loop ? " is-loopend" : ""}">${rail}<button type="button" class="v-tlbtn" data-action="stop:open" data-id="${esc(sid)}" aria-label="${esc(label)}"><span class="v-grow"><span class="v-prim">${esc(name)}</span>${pill}</span><span class="v-tleta${cls}">${esc(tw ? tw.text : "")}${sub ? `<span class="v-tlwho">${esc(sub)}</span>` : ""}</span></button></li>`;
   });
   h += "</ol>";
   if (loop) h += `<p class="v-sec r-loop"><span aria-hidden="true">↻ </span>Loop: continues to ${esc(state.stops?.[ids[0]]?.name || ids[0])}</p>`;
-  if (state.liveLoaded) h += `<p class="v-foot">${esc(stale ? staleNote(level, "Times and bus positions may be off.") : "Times are live predictions. Bus positions are approximate.")}</p>`;
+  if (state.liveLoaded) h += `<p class="v-foot">${esc(stationFoot(kinds, stale ? staleNote(level, "Times and bus positions may be off.") : ""))}</p>`;
   return h + (first ? "" : svc) + "</div>";
+}
+
+/**
+ * The route page's footer: what the times are, one sentence per mark shown (core/eta.js ETA_NOTES). Only live times:
+ * "Times are live predictions. Bus positions are approximate."; with est. or Scheduled times: "Unmarked times are live
+ * predictions. ..." + "est. = ..." / "Scheduled = ...". A stale feed's note replaces the first sentence.
+ * @param {Set<string>} kinds the kinds shown: 'live' | 'est' | 'far' | 'sched'
+ * @param {string} [staleText] staleNote(...) when the feed is late or failing
+ * @returns {string}
+ */
+export function stationFoot(kinds, staleText = "") {
+  const est = kinds.has("est"), sch = kinds.has("sched"), marked = est || sch || kinds.has("far");
+  const first = staleText || (marked ? ETA_NOTES.live : "Times are live predictions. Bus positions are approximate.");
+  return [first, est ? ETA_NOTES.est : "", sch ? ETA_NOTES.sched : ""].filter(Boolean).join(" ");
 }
 
 registerView("route", {
