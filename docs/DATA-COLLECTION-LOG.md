@@ -38,6 +38,118 @@ Impact says which rows are wrong or missing and whether old rows can be repaired
 
 ## Errors
 
+### DC-031 Passio fills about half its trip update times with the previous stop's time + 2 s since Oct 27, 5:38 PM (Passio's side; app fixed 2026-11-20); the same change left the stop just ahead out of many updates, so fewer arrivals have a Passio time (not a collector error)
+
+Owner (2026-11-20): "The upcoming arrivals seem to be broken when looking at individual routes ... Shouldn't each
+station have a predicted arrival time when viewing it?" (2026-11-30): "Run a data collection check and revise goal
+files accordingly along with data breakdown." Times are Chicago (CDT until Nov 1, then CST). Data: data branch
+`9ce994d5` (predictions.csv + `archive/predictions-*.csv`, arrivals.csv), the release assets `pred-updates-<day>`
+and `raw-polls-<day>` of Oct 12 to Nov 29 (`data-archive-2026-10`, `-11`). Scripts: `tools/passio_filler.py`
+(`days`, `hours`, `lines`, `late`, `goal`, `mark`), `experiments/routeknower/E34-scripts/est_vs_filler.py`; the
+coverage check below stayed off the repo (job folder).
+
+**1. What Passio sends.** In one trip update (one vehicle, trip id and timestamp; entries in stop_sequence order),
+most entries now carry no forecast of their own: the time of the entry listed before them + 2 s (sometimes 3).
+The rule, the same in the app (web `core/eta.js` `markFiller`, iOS Kit `StationTimes.markFiller`) and the tool:
+an entry 0 to 3 s after the previous listed entry's time is **filler**; the entry a filler run copies is its
+**head** (a real time, kept); the rest are **normal**.
+- Onset: Tue Oct 27, 5:38 PM CDT. Filler was 3 to 5% of the entries each minute until 5:36 PM, 12% at 5:37 and 51%
+  at 5:38, and has stayed there (`hours --day 2026-10-27 --minutes 1`).
+- Size: 49 to 59% of the entries every day from Oct 28 to Nov 29, the Thanksgiving Break week (Nov 23 to 29)
+  included; 4 to 11% a day before (Oct 27: 24%). Passio never stopped it: the live feed had 56 filler entries of 100
+  on Nov 20 at about 1 PM and 114 of 199 on Mon Nov 30 at 5:47 PM.
+- By line, a week since Nov 2 (the weeks of Oct 12 and 19 in brackets; `lines`): Downtown Campus Connector 87 to
+  88% (9 to 10%), North 65 to 73% (3 to 4%), East 61 to 65% (4 to 6%), Red Line/Arts Block 58 to 59% (26 to 30%),
+  53rd Street Express 54 to 59% (1 to 4%), Apostolic/Drexel 49 to 51%, Central 47 to 50%, Drexel 43 to 46%, South
+  42 to 43%, Regents Express 33 to 43%, South Loop Shuttle 30 to 40%, Midway Metra 18 to 26%; Apostolic 7 to 8%
+  (7 to 8%) and Friend Center/Metra 6 to 7% (2%).
+- The layout: the update under the bus's own trip id (the one vehiclePositions names) often lists the loop's first
+  stop (stop_sequence 1) with the bus's NEXT departure from the terminal, then filler for every later stop, so each
+  of them shows that departure: 10 to 45 min for a bus a minute or two away. The stops just ahead sit under the next
+  trip id (a few real times, then filler) or are in no update. Examples (Nov 18; time after the real arrival):
+  53rd Street Express bus 4326 a minute before Ellis Garage & Ratner (12:08 PM): trip 681003 listed seq 1 at +741 s,
+  then seq 2, 3, 8 to 17 at +743 to +765 s (filler); trip 681004 only seq 4 at -142 s; seq 4 to 7 nowhere. Downtown
+  Campus Connector bus 12642 two minutes before S Lake Park & E 53rd St (4:03 PM): trip 874028 listed seq 1 at
+  +2,739 s and seq 2, 3, 4, 13, 14, 15 at +2,741 to +2,751 s.
+
+**2. Which predictions.csv rows are filler, and how scoring sets them apart.** The collector logs what Passio
+shows: `store_predictions` (`tools/truth_logger.py`) passes every entry with a trip id, a stop and a time, and the
+pred-updates archive is that log; nothing was dropped or re-keyed. So filler rows are in predictions.csv (and in
+arrivals.csv's `passio_pred_*`, and the eta tables' `passio_*`) like any other, with no mark. Share of the rows,
+Oct 28 to Nov 29, by lead 1 / 2 / 3 / 5 / 10 / 15 / 20 / 30 min: 64 / 61 / 58 / 54 / 47 / 39 / 33 / 47% (2 to 5%
+Oct 12 to 26). To tell them apart, `tools/passio_filler.py` reclassifies each row from the archived trip updates:
+a row is joined to its update entry on vehicle + stop + `pred_made_epoch` + `pred_epoch` (not the trip id, which
+DC-010's re-matching can change) and gets that entry's kind (filler / head / normal; unknown when no archived entry
+matches). `mark` writes a copy with one more column `passio_kind` (predictions.csv or an eta table); `goal` scores
+Passio three ways. Scoring rule from now on: report Passio **as shown** (every row: what riders saw) and **without
+filler** (Passio's own forecasts) side by side, each with its coverage, and never pool days before and after Oct 27
+without saying so. The data files keep their format (no new column, no rewrite).
+
+**3. Effect on Passio's measured accuracy** (`goal`; one sample per arrival and lead; band B = the allowed error too
+early to 1% of the lead too late, gross misses out; too late = shown more than 1% of the lead later than the bus
+came; [95% interval over days]):
+
+| Goal bin (lead) | Oct 12 to 26, as shown | Oct 28 to Nov 29, as shown | Oct 28 to Nov 29, without filler | filler rows only |
+|---|---|---|---|---|
+| under 10 (5 min) | band B 16.5% [15 to 18], too late 11% | 15.0% [14 to 16], too late 34% | 22.7% [22 to 24], too late 22% | 8.3%, too late 44% |
+| 10-15 (10 min) | 10.3% [9 to 12], 11% | 11.6% [11 to 12], 24% | 14.5% [13 to 16], 18% | 7.9%, 32% |
+| 15-20 (15 min) | 11.2% [10 to 13], 10% | 12.7% [12 to 14], 15% | 14.2% [13 to 16], 14% | 9.8%, 16% |
+| 20-30 (20 min) | 23.4% [21 to 26], 8% | 25.6% [24 to 27], 10% | 29.7% [28 to 32], 12% | 12.8%, 6% |
+| 30-45 (30 min) | 16.1% [14 to 20], 3% | 20.1% [18 to 23], 2% | 24.1% [21 to 27], 3% | 10.9%, 2% |
+
+- Coverage: a time on display 5 min ahead for 80% of the arrivals Passio could have named before, 68% after; a real
+  (not filler) time for 77% before, 31% after. At 10 min: 74% -> 64% (real 71% -> 34%).
+- Per week (band B as shown under 10 / 10-15 / 15-20 / 20-30 / 30-45, too late under 10): Oct 12 15.9 / 10.8 / 11.9
+  / 24.4 / 17.0 (11%); Oct 19 16.6 / 9.7 / 10.5 / 23.1 / 15.6 (12%); Oct 26 (onset Tue) 15.7 / 10.2 / 10.6 / 21.3 /
+  15.9 (24%); Nov 2 13.9 / 10.9 / 11.6 / 24.9 / 18.7 (33%); Nov 9 14.9 / 11.4 / 12.2 / 23.3 / 17.8 (34%); Nov 16 15.8
+  / 11.6 / 12.4 / 26.5 / 21.5 (34%); Nov 23 (Thanksgiving Break) 15.4 / 13.9 / 17.0 / 31.0 / 25.3 (39%).
+- Late by line (5 min ahead, the bus more than 2 min earlier than shown; Oct 12 to Oct 27 5:38 PM vs since, `late`):
+  Central 5.0% -> 60.5% (without filler 13.8%), 53rd Street Express 1.1% -> 52.3% (10.6%), East 2.9% -> 47.2%
+  (3.5%), Downtown Campus Connector 2.3% -> 35.0% (13.8%), Regents Express 3.4% -> 33.7% (8.8%); all lines 4.5% ->
+  21.6% (7.9%; filler rows 33.1%).
+- Plain reading: band B as shown hardly moved, because the filler rows (8 to 13% in band B) replaced rows of about
+  the same score while Passio's real forecasts got a little better; what changed is the dangerous direction (too
+  late under 10 min 11% -> 34%) and how many arrivals get a real forecast at all. This is the "late predictions since
+  Oct 27" of DC-026 and E31, and the reason for docs/PASSIO-FEED-ISSUES.md section 2.
+
+**4. Fewer arrivals with a Passio time: the same change, Passio's side.** data-breakdown (2026-11-30) found
+non-`gps` arrivals with `passio_pred_epoch` falling from 91 to 93% a week (Oct 12 to 25) to 82 to 86% (from Oct 26),
+and predictions.csv rows at 1 min ahead from 89% to 71% on weekdays (DC-025 and DC-026 saw it too). Checked per
+arrival without a 1-min row against the pred-updates archive (every entry the collector saw; all carry a vehicle
+id), week of Oct 19 against week of Nov 16, weekdays:
+- the bus's trip updates were on display but listed **no entry for that stop**: 2.3% -> 17.8% of arrivals (Oct 26
+  2.3%, Oct 27 6.2%, Oct 28 18.0%, Nov 27 17.8%);
+- the stop was listed under another trip id with a time already more than 30 s past (filler copying a head the bus
+  had passed; the collector skips a time a screen would already have dropped, `SHOWN_PAST_S`, as the app does):
+  0.9% -> 3.4%;
+- no update for the bus at all: 3.1% -> 2.0%; listed with a future time but not taken (the long-standing
+  other-trip rule, DC-010): 10.2% -> 6.3%.
+Weekends (Oct 24 to 25 against Nov 21 to 22): rows 88.0% -> 70.5%; missing stop 2.5% -> 12.6%, past time under
+another trip id 1.2% -> 11.0%. So the drop is Passio publishing no time (or only a stale copied one) for the stop
+just ahead, not the collector dropping or re-keying entries: no collector fix, no replay. It is also DC-025's "first
+stops after a terminal under another trip id" and the four Connector stops without times.
+
+**5. What the app does now (2026-11-20).** Filler is never shown as a live time: data/live.js `parseTrips` marks it
+(`31653d29`) and every list that shows a time skips it: route and stop pages and Nearby (`9b142ce0`, `d1fa6aa8`),
+bus-near alerts (`efc38220`), Directions (`2698db0a`), the Current trip timeline (`5bff1b02`), the bus menu
+(`8e1fa773`); a live time at a stop the bus already passed is no anchor (`a7f7e245`). Those stops get the app's own
+estimate ("~5 min" + "est.", from where the bus is and the timetable's ride times, scaled to its real live times);
+past 10 min (`EST_MAX_MIN`) no minutes, "3 stops away" + "Not live". iOS Kit the same (`12ed8dc8`, `15c80bfe`,
+`9457d6ab`, `3b260585`, `7654fd7b`, `24086ee9`). RouteKnower E34 measured it: on the filler rows of Oct 28 to Nov 29 (212,072 rows, replayed through the shipped `eta.js`), where the app
+gives minutes, band B 7.5% (filler) -> 16.7% (app) 5 min ahead and 6.0% -> 14.5% 10 min ahead, too late 44% -> 38%
+and 32% -> 9%, late more than 2 min 33% -> 16% at 5 min; past 10 min the app shows no minutes, rightly (its
+estimate there would be too late 31 to 51% of the time at 20 to 30 min, filler 2 to 6%). Worse than filler on
+North and the Downtown Campus Connector, where the timetable's ride times near the loop's end are too long
+(RouteKnower E34).
+
+**6. Told to Passio.** docs/PASSIO-FEED-ISSUES.md section 2 rewritten with these numbers (`ead8f97c`); the owner
+sends it.
+
+**Status.** open on Passio's side (still 57% of the live entries on Nov 30); app fixed 2026-11-20 (item 5); tool
+`abc12a25`, `0acfb3a0`, `73bfcdda` (`goal`, `lines`), its tests in Collector tests (`3a031db0`); docs/DATA.md
+(`0e4eb745`). Owner: send docs/PASSIO-FEED-ISSUES.md; decide GOAL-AND-METHOD 1.4 decision 3 (which Passio a model
+must beat).
+
 ### DC-030 South's Logan Center and Regents Express's Regents Park Apartments logged: the closest-approach rule (source `approach`, fixed); a week's replay adds 134 rows and changes no other row
 
 Owner (2026-11-17): "resolve all issues and things addressed to me on my behalf". The lead decided DC-027 item 4 on
