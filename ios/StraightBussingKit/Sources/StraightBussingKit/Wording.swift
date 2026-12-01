@@ -425,6 +425,26 @@ public enum StationSearch {
 }
 
 /// Route detail words (web ui/views/route.js busPositions).
+/// The words of the compact station rows on Current trip and My Routes (web nearby-cards.js whenSay / subText, 2026-11-20).
+public enum RowText {
+    /// A compact row's time for VoiceOver (web whenSay): "in 4 minutes" (", estimate" while the feed is stale), "arriving
+    /// now", "arrives in about 5 minutes, estimated", "3 stops away, not live".
+    public static func whenSay(_ a: StationTimes.StationTime, now: Double, stale: Bool) -> String {
+        if a.kind == .est { return StationTimes.when(a, now: now) }
+        let m = max(0, TimeFmt.minsUntil(a.t, from: now))
+        return m < 1 ? "arriving now" : "in \(m) minute\(m == 1 ? "" : "s")" + (stale ? ", estimate" : "")
+    }
+
+    /// A compact row's second line (web subText): "Red Line \u{00B7} Bus 2" (live), "est. \u{00B7} Red Line, Bus 2" (one
+    /// middle dot at most). `tag`: `StationTimes.kindTag`; `num`: "Bus 2" on a line with several buses, else "".
+    public static func subText(long: String, tag: String, num: String) -> String {
+        if !tag.isEmpty {
+            return [tag, long + (num.isEmpty ? "" : (long.isEmpty ? "" : ", ") + num)].filter { !$0.isEmpty }.joined(separator: " \u{00B7} ")
+        }
+        return long + (num.isEmpty ? "" : " \u{00B7} " + num)
+    }
+}
+
 public enum RouteText {
     /// A station's time for VoiceOver, after the stop's name (web route.js stationSay): "next bus in 3 min", "Bus 2 in about
     /// 5 min, estimated", "next bus is 3 stops away, not live", "a bus is heading here, not live", "next bus scheduled

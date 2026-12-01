@@ -110,7 +110,8 @@ public enum StationTimes {
         public init(rid: String, t: Double, kind: Kind, bus: String? = nil, vehicleId: String? = nil, tripId: String? = nil, away: Int? = nil) {
             self.rid = rid; self.t = t; self.kind = kind; self.bus = bus; self.vehicleId = vehicleId; self.tripId = tripId; self.away = away
         }
-        init(_ a: Arrival) { self.init(rid: a.rid, t: a.t, kind: .live, bus: a.bus, vehicleId: a.vehicleId, tripId: a.tripId) }
+        /// A live arrival as a station row (kind `.live`).
+        public init(_ a: Arrival) { self.init(rid: a.rid, t: a.t, kind: .live, bus: a.bus, vehicleId: a.vehicleId, tripId: a.tripId) }
         /// The same row as an `Arrival` (bus numbers, rows that take one).
         public var arrival: Arrival { Arrival(rid: rid, t: t, bus: bus, tripId: tripId, vehicleId: vehicleId) }
     }
@@ -376,6 +377,48 @@ public enum StationTimes {
             if m < 1 { return Shown(text: "Now", tag: "", say: "now", now: true) }
             return Shown(text: "\(stale ? "~" : "")\(m) min", tag: "", say: "in \(stale ? "about " : "")\(m) min", now: false)
         }
+    }
+
+    /// A station's list of times (web stationList; the stop page, Current trip, My Routes, 2026-11-30): an estimate past
+    /// `estMaxMin` ("3 stops away", "Not live") stays only for a route with no sooner time in the list, so a line with
+    /// four buses shows its next bus and at most one "stops away" row, never four. Order kept; other rows untouched.
+    public static func list(_ rows: [StationTime], now: Double) -> [StationTime] {
+        var seen = Set<String>(), out: [StationTime] = []
+        for r in rows {
+            let far = r.kind == .est && TimeFmt.minsUntil(r.t, from: now) > estMaxMin
+            if far && seen.contains(r.rid) { continue }
+            seen.insert(r.rid)
+            out.append(r)
+        }
+        return out
+    }
+
+    /// The kind of a station time in words, for a row's second line (web kindTag): "" (live: the row shows its Live
+    /// label), "est.", "Not live" (an estimate past `estMaxMin`), "Scheduled".
+    public static func kindTag(_ row: StationTime, now: Double) -> String {
+        guard row.kind != .live else { return "" }
+        return words(row, now: now)?.tag ?? Words.est
+    }
+
+    /// A station time for VoiceOver as an arrival row says it (web stationWhen): "arrives in 4 minutes" / "arriving now"
+    /// (live), "arrives in about 5 minutes, estimated", "3 stops away, not live", "a bus is heading here, not live",
+    /// "scheduled 6:01 PM, not live".
+    public static func when(_ row: StationTime, now: Double, locale: Locale = .current) -> String {
+        let w = row.kind == .live ? nil : words(row, now: now, locale: locale)
+        if row.kind == .sched, let w { return w.say }
+        if row.kind == .est, let w {
+            if w.far { return (row.away ?? 0) > 0 ? w.say : "a bus is heading here, \(Words.notLiveSay)" }
+            let m = max(1, TimeFmt.minsUntil(row.t, from: now))
+            return "arrives in about \(m) minute\(m == 1 ? "" : "s"), \(Words.estSay)"
+        }
+        let m = TimeFmt.minsUntil(row.t, from: now)
+        return m < 1 ? "arriving now" : "arrives in \(m) minute\(m == 1 ? "" : "s")"
+    }
+
+    /// A row that shows no minutes (a Scheduled time or an estimate past `estMaxMin`) gets no leave time either (web
+    /// nearby-cards noMinutes).
+    public static func noMinutes(_ row: StationTime, now: Double) -> Bool {
+        row.kind == .sched || (row.kind == .est && words(row, now: now)?.far == true)
     }
 
     /// `words` for a station row (its kind and, for an estimate, its stops away).
