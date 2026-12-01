@@ -86,9 +86,11 @@ The owner asked to leave huge errors out because they come from different proble
    "Passio". That can mean (a) Passio as the feed sends it, filler included (the daily summary and E35 in 3.0;
    after October 27, 5 minutes ahead: band B 15%, too late 34%), (b) Passio with the filler times left out (23%,
    too late 22%, but a real forecast 5 minutes ahead exists for only 31% of arrivals, so it is scored on far fewer
-   of them; E34), or (c) what the app shows riders now (filler replaced by the app's estimate; not scored yet).
-   Proposed: (c), because a model only has to beat what riders see; until it is scored, report (a) and (b) side by
-   side. Owner to decide.
+   of them; E34), or (c) what the app shows riders now (filler replaced by the app's estimate). On the filler rows
+   alone E34 found the app's estimate better than the filler: 5 minutes ahead band B 7.5% -> 16.7%, too late 44% ->
+   38%; 10 minutes ahead 6.0% -> 14.5%, too late 32% -> 9%; from 15 minutes on the app mostly shows no minutes there.
+   A score of (c) over all arrivals is not done yet. Proposed: (c), because a model only has to beat what riders
+   see; until it is scored over all arrivals, report (a) and (b) side by side. Owner to decide.
 4. **Do break days count as test days?** (New, November 30.) Thanksgiving Break (November 21 to 29) had
    weekday-sized service Monday to Wednesday and weekend-sized service Thursday to Sunday; Passio scored better there
    at 10 minutes and more ahead, and was too late more often under 10 minutes. Winter break (December 12 to January 3)
