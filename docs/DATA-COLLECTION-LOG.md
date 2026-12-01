@@ -13,6 +13,7 @@ Impact says which rows are wrong or missing and whether old rows can be repaired
 ## Checkups
 | When (Chicago) | Verdict | Coverage | Data | Notes |
 |---|---|---|---|---|
+| 2026-12-01 15:15 | healthy; arrivals.csv's first rotation (about Dec 8 to 10) would have relabeled every bus change and cut the weekly findings and learned.json to a few days (DC-033, fixed before it happened) | 100% since Nov 30 15:13 (collecting 86%, idle with no bus 14%); every finished run since the last checkup succeeded; 11 buses live at 3:13 PM | arrivals.csv 35.12 MB, ~159,920 rows, newest arrival 2:34 PM; the timetable checked again (calendar.txt to Dec 31, 2027; feed_info's end date rolls, Dec 30 today); site deployed with Dec 1's schedule (feed window Nov 29 to Dec 30), daily archive and the data repo's sync chain running | DC-033 |
 | 2026-11-30 18:35 | healthy through Thanksgiving Break, no gap that lost a row; the data repo's sync chain (the outside watchdog) ran only on its cron Nov 25 to 30 (DC-032, fixed) | 100% of the 24 h to Mon 5:40 PM (collecting 93%, idle with no bus 7%); all 404 finished runs since Tue Nov 17 11:40 PM succeeded; one hold (Wed Nov 25, GitHub queued the chain's run 61 min: bridged); one 98-s hole Sat Nov 28 4:26 PM while no bus moved (two backstops in lockstep, fixed) | arrivals: 4,469 / 4,538 / 4,076 on Wed to Fri Nov 18 to 20 (Nov 19 the most of any day), 4,535 / 4,306 / 4,466 on Mon to Wed Nov 23 to 25 (full service on break days), 732 / 770 on Thanksgiving Thu / Fri (the night lines only, as the operator announced), 727 to 951 on the weekends, 2,628 on Mon Nov 30 by 5 PM; whole-database audit 0 errors (159,579 arrivals, 678,722 prediction rows, public copy in step); Passio time on 79 to 87% of non-`gps` arrivals (DC-031); timetable 708be9d370e2 unchanged and not expiring (Dec 1 was feed_info's rolling date; the calendars run to 2027); archive complete through Nov 29; weather daily; arrivals.csv 34.3 MB, rotates about Dec 8 to 10 | DC-032: a sync run GitHub left queued stopped the data repo's chain 5 days (data repo `6a816f25`, `c698bf8e`; owner: cancel run 45636422735); the collect chain guarded against the same (`2837f4f1`); backstops in lockstep (`e175cccd`); a parked bus's false "no arrival" alarm (`2cf7deb4`); break days keep the row checks (`42cbad07`); DC-028's hold bridged its first real queue; Logan Center and Regents Park Apartments logged every day (DC-030 holds); the Connector's downtown stops still without times, its ~17 bus drops a weekday real; the high flags' lines complete except the operator's cuts; backup refreshed (296 files, 542 MB) |
 | 2026-11-17 23:40 | healthy; no gap since Monday's noon gap (DC-028); the Collector tests workflow red since Mon 4:13 PM (DC-029, fixed) | 100% of the 24 h to Tue 11:37 PM (collecting 89%, idle with no bus 11%); all 48 finished runs since Mon 2:07 PM succeeded, every chain hand-off on its first try, every dispatched run's job started within 5 s, so no run had to hold | arrivals: 3,963 on Mon Nov 16 (about 120 lost in the noon gap), 4,193 on Tue Nov 17 by 11:20 PM (the most of any Tuesday by then; South 27); whole-database audit 0 errors, 0 warnings (125,087 arrivals, 530,371 prediction rows, public copy in step); Passio time on 82% / 83% of non-`gps` arrivals; timetable 708be9d370e2 unchanged (valid to Dec 1); archive complete through Nov 16; weather daily; data repo synced every 25 min (at most 38 min apart) | DC-029: DC-028's fixes held (no run queued, no hold; tag collector-ok = main 9edbb643, its workaround still untried on GitHub); the tag test's hook was ignored on Linux, so Collector tests failed and skipped its later suites (fixed `3a92a6b9`); South's Tuesday evening under Apostolic/Drexel's label (bus 4322, accepted); an East alert filed under North's id (Passio's side); Logan Center and Regents Park Apartments unchanged (DC-030); the high flags' lines complete except South Tuesday; backup not due |
 | 2026-11-16 14:05 | healthy, except one 46-min gap Mon 12:01 to 12:47 PM (DC-028; fixed the same day) | 97% of the 24 h to Mon 2:05 PM (collecting 77%, idle with no bus 20%); all 88 finished runs since Fri 12:02 PM succeeded, every chain hand-off on its first try; no morning hole since the lockstep fix (two stand-downs Sat) | arrivals: 3,644 on Fri Nov 13 (South 26, Regents Express 0), 926 on Sat Nov 14, 715 on Sun Nov 15, 1,811 on Mon Nov 16 by 1:55 PM (about 120 lost in the gap); whole-database audit 0 errors, 0 warnings once explained (118,733 arrivals, 503,861 prediction rows, public copy in step); Passio time on 81% / 77% / 80% / 82% of non-`gps` arrivals; timetable 708be9d370e2 unchanged; archive complete through Nov 15 (Nov 15 dispatched by hand); weather daily; data repo synced every 25 min except Mon 9:13 to 10:26 AM (GitHub's queue) | DC-028: GitHub kept the chain's next run queued 75 min (the only one of 460 over 1 min): a run now holds its logger while the run it started is queued (the lead, item 5); Friday's South evening under the Connector's label and no Regents Express bus, which no check flagged (a line that logs nothing now is, item 4); one row per line (item 3); Logan Center / Regents Park Apartments, the wrong labels and Passio's times still open; backup refreshed (211 files, 409 MB) |
@@ -38,6 +39,41 @@ Impact says which rows are wrong or missing and whether old rows can be repaired
 | 2026-10-14 17:33 | healthy | 100% of 33.9 h of actual logging time (job start to end), no gaps, 145/145 runs since Oct 11 succeeded | arrivals: 3,469 (Oct 12), 3,640 (Oct 13), 2,473 (Oct 14 so far); predictions.csv 46,386 rows since Oct 12 12:20; no duplicate rows; archive complete through Oct 13 | `monitor.py status` said DEGRADED: DC-004, DC-005 (both false or harmless); the data check found DC-006 to DC-011 |
 
 ## Errors
+
+### DC-033 arrivals.csv's first rotation (40 MB, about Dec 8 to 10) would have relabeled every bus change and cut the weekly findings and learned.json to the rows since the rotation (fixed before it happened)
+
+Found on 2026-12-01 while checking what was left from Nov 30 ("Next: arrivals.csv rotates at 40 MB ~Dec 8-10
+(watch)"). `merge_arrivals.py --rotate-mb 40` (collect.yml) moves `data/ground_truth/arrivals.csv` to
+`archive/arrivals-<UTC stamp>.csv` once it passes 40 MB and starts it again with the header only. predictions.csv has
+rotated twice (Oct 29, Nov 20) without trouble; arrivals.csv never has (35.12 MB on Dec 1, about 0.6 MB a class
+weekday). Most readers already join the parts (health.py, db_audit.py, monitor.py, replay_day.py, passio_filler.py,
+data_breakdown.py, archive.yml, the logger's seed step, the data repo's sync.py, and merge_arrivals.py's own
+duplicate check against the newest archive file). Three did not:
+
+1. **`tools/bus_changes.py merge`** (every collect run) re-classifies EVERY row of bus_changes.csv from arrivals.csv
+   alone. Replayed on the data branch (1,018 drops: 835 lasting, 368 with a return time): the run right after the
+   rotation would have blanked lasting and returned_min on all of them, and the runs after it would have marked them
+   all lasting with no return time. check_merge.py counts rows, so it would not have caught it. Fixed in c150a770:
+   merge reads archive/arrivals-*.csv with it, and a drop more than 30 min (LASTING_S) before the log's first arrival
+   keeps its labels, so a missing part can no longer relabel the history. Before a rotation the output is
+   byte-identical to the data branch's bus_changes.csv; after a simulated one it stays identical. Test
+   `merge_after_arrivals_rotation_keeps_the_history` (fails on the old code).
+2. **`tools/refresh_model.py`** (every collect run, `web/data/learned.json` on the data branch; not deployed to
+   riders) would have refit on the rows since the rotation. Fixed in 783ab172: `model_core.read_dicts` / `count_rows`
+   read the rotated parts first (also backtest.py, model_segments.py, model_quantile.py, estimate_speed.py and the
+   rk_ scripts). learned.json content identical before and after a simulated rotation (163,485 arrivals). Test
+   `test_rotated_arrivals_are_read_as_one_log`.
+3. **The data repo's weekly `findings/run_findings.py`** copied only arrivals.csv, so E30, E31, collection_flags.py,
+   hidden_buses.py and build_service_seen.py would have run on a few days of arrivals from Mon Dec 14. Fixed in the
+   data repo 2d9c3ab: `join_csv` writes the parts and the live file as one arrivals.csv (the live file's header;
+   older parts mapped by column name if the columns ever change); byte-identical to the real file before and after a
+   simulated rotation.
+
+Impact: none yet (nothing has rotated). Status: **watch**: after the first rotation, check that bus_changes.csv's
+lasting / returned_min counts did not drop, that the next findings run's `fetch: arrivals.csv` row count matches
+the parts, and that `monitor.py status` and the health issue read the whole log. Manual work: a script given a lone
+`git show origin/data:data/ground_truth/arrivals.csv` after the rotation sees only the newest rows; join
+`data/ground_truth/archive/arrivals-*.csv` first (docs/DATA.md).
 
 ### DC-032 Checkup 2026-11-30: healthy through Thanksgiving Break; the data repo's sync chain (the outside watchdog) stopped 5 days on a run GitHub left queued (fixed; the collect chain guarded too); a parked bus raised a false alarm, two backstops in lockstep left 98 s, break days went unchecked (all fixed); the timetable does not expire on Dec 1
 Owner (2026-11-30): "Run a data collection check and revise goal files accordingly along with data breakdown." This
