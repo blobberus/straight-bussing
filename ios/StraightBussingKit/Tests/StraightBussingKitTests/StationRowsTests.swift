@@ -5,6 +5,9 @@ import XCTest
 /// nearby-cards.js subText / whenSay; tests core-eta.js and views-eta.js, 2026-11-30).
 final class StationRowsTests: XCTestCase {
     let T = 1_800_000_000.0
+    /// The fixture's lines show minutes (the per-line rule: unlisted lines get the stops-away words; web tests `lines`).
+    override func setUp() { super.setUp(); StationTimes.lineScaleOverride = ["A": 1, "B": 1, "C": 1, "R": 1] }
+    override func tearDown() { StationTimes.lineScaleOverride = nil; super.tearDown() }
     func row(_ rid: String, _ min: Double, _ k: StationTimes.Kind, away: Int? = nil) -> StationTimes.StationTime {
         StationTimes.StationTime(rid: rid, t: T + min * 60, kind: k, away: away)
     }

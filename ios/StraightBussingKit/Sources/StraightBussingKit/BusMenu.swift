@@ -135,8 +135,10 @@ public enum BusMenu {
         public var kind: StationTimes.Kind
         /// Stops the bus passes before it (0 = where it heads now; `StationTimes.BusTime.away`).
         public var away: Int?
-        public init(stopId: String, idx: Int? = nil, name: String, t: Double?, kind: StationTimes.Kind, away: Int? = nil) {
-            self.stopId = stopId; self.idx = idx; self.name = name; self.t = t; self.kind = kind; self.away = away
+        /// The bus's line (the per-line rule, `StationTimes.estLineScale`); nil goes by the 10 min cap alone.
+        public var rid: String?
+        public init(stopId: String, idx: Int? = nil, name: String, t: Double?, kind: StationTimes.Kind, away: Int? = nil, rid: String? = nil) {
+            self.stopId = stopId; self.idx = idx; self.name = name; self.t = t; self.kind = kind; self.away = away; self.rid = rid
         }
     }
 
@@ -147,7 +149,7 @@ public enum BusMenu {
     /// estimate past `StationTimes.estMaxMin` "3 stops away" + "Not live" (`far`). `text` "" when there is no time.
     public static func timeText(_ row: Row?, now: Double, staleFeed: Bool = false) -> StationTimes.Shown {
         guard let row, let t = row.t, t.isFinite, t > 0 else { return noTime }
-        return StationTimes.words(t: t, kind: row.kind, now: now, stale: staleFeed, away: row.away) ?? noTime
+        return StationTimes.words(t: t, kind: row.kind, now: now, stale: staleFeed, away: row.away, rid: row.rid) ?? noTime
     }
 
     public enum Status: String, Sendable { case ok, gone, away, transitioning }
@@ -200,10 +202,10 @@ public enum BusMenu {
         }
         let lap = times?(bus) ?? StationTimes.busTimes(S, L, bus: bus, now: now, ride: ride)
         m.rows = lap.map { x in Row(stopId: x.stopId, idx: x.idx, name: nameOf(x.stopId), t: x.t.isFinite && x.t > 0 ? x.t : nil,
-                                    kind: x.kind == .est ? .est : .live, away: x.away) }
+                                    kind: x.kind == .est ? .est : .live, away: x.away, rid: rid) }   // rid: the per-line rule
         let first = m.rows.first.flatMap { nextId == nil || $0.stopId == nextId ? $0 : nil }
         if let nextId {
-            m.next = Row(stopId: nextId, name: nameOf(nextId), t: first?.t, kind: first?.kind ?? .live, away: 0)
+            m.next = Row(stopId: nextId, name: nameOf(nextId), t: first?.t, kind: first?.kind ?? .live, away: 0, rid: rid)
         } else {
             m.next = first
         }

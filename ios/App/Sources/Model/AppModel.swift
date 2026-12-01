@@ -703,12 +703,13 @@ final class AppModel {
 
     /// Header text right of "Current trip": the next bus at the nearest stop ("53RD · 4 min"; web metaNearby); on a line
     /// with several buses it names the bus as on its map badge, "53RD, Bus 2 · 4 min" (owner 2026-11-06, web metaStop).
-    /// Since 2026-11-20 (station times) the first live or est. time there, as the web's stop header (metaStop): an estimate
-    /// "53RD · ~5 min est.", none past 10 min.
+    /// Since 2026-11-20 (station times) the first live or est. time there in minutes, as the web's stop header (metaStop
+    /// headRow): an estimate "53RD · ~5 min est."; never an estimate without minutes (past 10 min, or a line without
+    /// minutes under the per-line rule).
     var nearbyMeta: String {
         guard liveLoaded, let p = user ?? nearAnchor?.coord,
               let s = StationSearch.near(staticData, p, maxM: 5000, max: 1, hidden: Set(hidden)).first,
-              let a = nearbyRows(at: s.id).first, !StationTimes.noMinutes(a, now: now) else { return "" }
+              let a = nearbyRows(at: s.id).first(where: { !StationTimes.noMinutes($0, now: now) }) else { return "" }
         let m = TimeFmt.minsUntil(a.t, from: now), num = BusNumbers.arrivalName(a.arrival, numbers: busNumbers)
         let t = a.kind == .est ? "\(StationTimes.words(a, now: now)?.text ?? "") \(StationTimes.Words.est)" : m < 1 ? "Now" : (isStale ? "~" : "") + "\(m) min"
         return shortName(a.rid) + (num.isEmpty ? "" : ", " + num) + " · " + t

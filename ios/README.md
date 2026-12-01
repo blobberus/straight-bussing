@@ -256,8 +256,12 @@ and words). iPhone, Kit `StationTimes` (the same rules, numbers and words):
 - **Words** (`StationTimes.words` = web timeWords): live "3 min" / "Now" ("~3 min" on a stale feed); est "~5 min" + "est."
   (VoiceOver "in about 5 min, estimated", never "Now"); more than `estMaxMin` (10, interim) minutes ahead no minutes:
   "3 stops away" / "1 stop away" / "Heading here" + "Not live"; sched "1:15 PM" + "Scheduled" ("scheduled 1:15 PM, not
-  live"). Footer sentences `StationTimes.Notes`. Tuning (`estMaxMin`, `estRideScale`, `estEarlyS`) lives in one place
-  until RouteKnower E33 / E34 fits them.
+  live"). Footer sentences `StationTimes.Notes`. Tuning (`estMaxMin`, `estRideScale`, `estEarlyS`) lives in one place.
+- **Per-line rule** (lead decision 2026-11-30, rider safety; RouteKnower E34b; web `EST_LINE_SCALE`, the same table): the
+  app's own estimates keep minutes only on 53rd Street Express 4346 (ride scale 1), Central 1078 (1), Midway Metra 5703
+  (1) and Downtown Campus Connector 5704 (0.7) (`StationTimes.estLineScale`, `estMinutes`, `lineRideScale`, `estFar`);
+  every other or unknown line shows the stops-away words with "Not live" at every lead; Passio's real live times are
+  unchanged. Tests set another table through `StationTimes.lineScaleOverride` (web `_setLineScale`).
 - **Tests:** `StationTimesWebTests` is web/tests/core-eta.js on eta-fixtures.js (the same inputs, the same rows);
   `StationTimesTests` on the real Nov 20 12:37 PM feed (`Fixtures/eta_*.json`); `TripStopTimesTests` the web's
   matchTimes / stopTimes cases; `FillerConsumerTests` (planner, bus alerts).

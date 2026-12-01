@@ -5,6 +5,9 @@ import XCTest
 /// Library > Hospital) with bus v1 heading to Library; R2 a loop Hospital > Library > Quad > Hospital with bus v2.
 final class BusMenuTests: XCTestCase {
     let NOW = 1_800_000_000.0
+    /// The fixture's lines show minutes (the per-line rule: unlisted lines get the stops-away words; web tests `lines`).
+    override func setUp() { super.setUp(); StationTimes.lineScaleOverride = ["R1": 1, "R2": 1] }
+    override func tearDown() { StationTimes.lineScaleOverride = nil; super.tearDown() }
     lazy var S: StaticData = {
         let raw: [(String, String, Double, Double)] = [("S1", "Main & 1st", 41.79, -87.60), ("S2", "Library", 41.79, -87.59),
                                                        ("S3", "Hospital", 41.80, -87.59), ("S4", "Quad", 41.80, -87.60)]
@@ -132,7 +135,7 @@ final class BusMenuTests: XCTestCase {
         let m = model(live())
         XCTAssertEqual(m.status, .ok); XCTAssertEqual(m.rid, "R1"); XCTAssertEqual(m.line, "Red Line")
         XCTAssertEqual(m.name, "Bus 101", "one bus on R1: its fleet label")
-        XCTAssertEqual(m.next, BusMenu.Row(stopId: "S2", name: "Library", t: NOW + 300, kind: .live, away: 0))
+        XCTAssertEqual(m.next, BusMenu.Row(stopId: "S2", name: "Library", t: NOW + 300, kind: .live, away: 0, rid: "R1"))
         XCTAssertEqual(m.rows.map(\.name), ["Library", "Hospital"], "R1 is not a loop: from the next stop to the end")
         XCTAssertEqual(m.rows.map(\.kind), [.live, .live])
         XCTAssertFalse(m.anyEst); XCTAssertEqual(m.loopTo, ""); XCTAssertFalse(m.stale)
@@ -151,6 +154,14 @@ final class BusMenuTests: XCTestCase {
             [StationTimes.BusTime(stopId: "S2", idx: 1, t: self.NOW + 240, kind: .live), StationTimes.BusTime(stopId: "S4", idx: 2, t: self.NOW + 600, kind: .est)]
         })
         XCTAssertEqual(ml.loopTo, "Library"); XCTAssertTrue(ml.anyEst); XCTAssertEqual(ml.rows[1].kind, .est)
+        // the shipped per-line rule (StationTimes.estLineScale): R2 is not listed, so its estimate has no minutes
+        StationTimes.lineScaleOverride = nil
+        let ml2 = model(live(), "v2", rid: "R2", times: { _ in
+            [StationTimes.BusTime(stopId: "S2", idx: 1, t: self.NOW + 240, kind: .live), StationTimes.BusTime(stopId: "S4", idx: 2, t: self.NOW + 300, kind: .est, away: 1)]
+        })
+        XCTAssertFalse(ml2.anyEst)
+        XCTAssertEqual([BusMenu.timeText(ml2.rows[1], now: NOW).text, BusMenu.timeText(ml2.rows[1], now: NOW).tag], ["1 stop away", "Not live"], "a line without minutes: the stops-away words")
+        StationTimes.lineScaleOverride = ["R1": 1, "R2": 1]
         // the real busTimes on the loop: one lap from Library, the repeated Hospital dropped
         XCTAssertEqual(model(live(), "v2", rid: "R2").rows.map(\.name), ["Library", "Quad", "Hospital"])
         // an estimate past estMaxMin for the next stop: the status gives no minutes (its row says "Heading here", "Not live")

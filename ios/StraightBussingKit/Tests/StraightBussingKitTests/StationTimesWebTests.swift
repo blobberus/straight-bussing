@@ -346,6 +346,57 @@ final class StationTimesWebTests: XCTestCase {
         XCTAssertEqual(StationTimes.words(row, now: T, locale: en)?.text, "6 stops away")
     }
 
+    // MARK: - the per-line rule (lead decision 2026-11-30, RouteKnower E34b; web core-eta.js, the same cases)
+
+    func testPerLineTable() {
+        XCTAssertEqual(StationTimes.estLineScale, ["4346": 1, "1078": 1, "5703": 1, "5704": 0.7],
+                       "53rd Street Express, Central, Midway Metra at 1; Downtown Campus Connector at 0.7")
+        XCTAssertEqual(["4346", "1078", "5703", "5704"].map { StationTimes.estMinutes($0) }, [true, true, true, true])
+        let others: [String?] = ["1075", "1076", "1077", "5699", "6126", "5700", "5701", "5702", "5715", "5716", "9536", "12345", nil, ""]
+        XCTAssertEqual(others.map { StationTimes.estMinutes($0) }, Array(repeating: false, count: others.count), "every other line, and any line not listed: no minutes")
+        XCTAssertEqual([StationTimes.lineRideScale("5704"), StationTimes.lineRideScale("4346"), StationTimes.lineRideScale("1075"), StationTimes.lineRideScale("nope")],
+                       [0.7, 1, StationTimes.estRideScale, StationTimes.estRideScale])
+    }
+
+    func testPerLineWords() {
+        let T = 1_800_000_000.0
+        func w(_ rid: String?, _ min: Double, _ away: Int?, _ k: StationTimes.Kind = .est) -> [String] {
+            guard let x = StationTimes.words(t: T + min * 60, kind: k, now: T, away: away, rid: rid) else { return ["nil"] }
+            return [x.text, x.tag, x.far ? "far" : ""]
+        }
+        XCTAssertEqual(w("1075", 2, 1), ["1 stop away", "Not live", "far"], "North at 2 min: no minutes")
+        XCTAssertEqual(w("6126", 1, 0), ["Heading here", "Not live", "far"], "Apostolic/Drexel, its next stop")
+        XCTAssertEqual(w("9536", 3, 2), ["2 stops away", "Not live", "far"], "a line not in the table")
+        XCTAssertEqual(w("4346", 5, 2), ["~5 min", "est.", ""], "53rd Street Express keeps minutes")
+        XCTAssertEqual(w("5704", 4, 1), ["~4 min", "est.", ""], "the Downtown Campus Connector keeps minutes")
+        XCTAssertEqual(w("4346", Double(StationTimes.estMaxMin + 3), 6), ["6 stops away", "Not live", "far"], "past estMaxMin: words on a listed line too")
+        XCTAssertEqual(w("1075", 2, nil, .live), ["2 min", "", ""], "Passio's real (non-filler) times are unchanged")
+        XCTAssertEqual(w("1075", 2, nil), ["nil"], "no minutes and no stop count: nothing")
+        XCTAssertEqual([StationTimes.estFar(kind: .est, t: T + 120, rid: "1075", now: T), StationTimes.estFar(kind: .est, t: T + 120, rid: "4346", now: T),
+                        StationTimes.estFar(kind: .est, t: T + 120, rid: nil, now: T)], [true, false, false], "a row without a line goes by estMaxMin alone")
+        func est(_ rid: String, _ min: Double, _ away: Int) -> StationTimes.StationTime { .init(rid: rid, t: T + min * 60, kind: .est, away: away) }
+        XCTAssertEqual(StationTimes.list([est("1075", 2, 1), est("1075", 5, 3), est("4346", 4, 2), est("4346", 6, 3)], now: T).map { "\($0.rid) \(Int(($0.t - T) / 60))" },
+                       ["1075 2", "4346 4", "4346 6"], "a no-minutes line: one stops-away row in a list")
+    }
+
+    /// The Downtown Campus Connector's ride scale 0.7 shortens its estimates; the table is the one place.
+    func testPerLineRideScale() {
+        let T = 1_800_000_000.0
+        let raw: [(String, Double)] = [("a", 41.78), ("b", 41.79), ("c", 41.8), ("d", 41.81)]
+        let S = StaticData(stops: Dictionary(uniqueKeysWithValues: raw.map { ($0.0, Stop(id: $0.0, name: $0.0, lat: $0.1, lon: -87.6)) }),
+                           routeStops: ["5704": ["a", "b", "c", "d"], "4346": ["a", "b", "c", "d"]])
+        func bus(_ rid: String) -> VehiclePosition {
+            VehiclePosition(vehicle: .init(id: "v" + rid, label: "1"), latitude: 41.79, longitude: -87.6, trip: .init(tripId: "t" + rid, routeId: rid), timestamp: T, stopId: "b")
+        }
+        let ten: StationTimes.Ride = { _, _, _ in 10 }   // the timetable: 10 min between stops
+        func mins(_ rid: String) -> [String] { StationTimes.busTimes(S, LiveState(), bus: bus(rid), now: T, ride: ten).map { "\($0.stopId) \(Int((($0.t - T) / 60).rounded()))" } }
+        XCTAssertEqual(mins("4346"), ["b 0", "c 10", "d 20"], "scale 1: the timetable's minutes")
+        XCTAssertEqual(mins("5704"), ["b 0", "c 7", "d 14"], "scale 0.7")
+        StationTimes.lineScaleOverride = ["5704": 1]
+        defer { StationTimes.lineScaleOverride = nil }
+        XCTAssertEqual(mins("5704"), ["b 0", "c 10", "d 20"], "the table is the one place: at 1 the same as the 53rd")
+    }
+
     /// Every station of the three lines gets a time; 53rd Street Express no longer shows one minute at many stops.
     func testEveryStationATime() {
         let L = EtaFix.live()

@@ -6,6 +6,9 @@ import XCTest
 /// & 1st; Passio's trip update gives Main & 1st 2 min and Library / Hospital its filler (+2 s, +4 s).
 final class RouteStationTimesTests: XCTestCase {
     let NOW = 1_800_000_000.0   // Fri Jan 15 2027 2:00 AM Chicago
+    /// The fixture's lines show minutes (the per-line rule: unlisted lines get the stops-away words; web tests `lines`).
+    override func setUp() { super.setUp(); StationTimes.lineScaleOverride = ["R1": 1, "R2": 1, "R3": 1] }
+    override func tearDown() { StationTimes.lineScaleOverride = nil; super.tearDown() }
     let S = StaticData(routes: ["R1": Route(id: "R1", short: "R1", long: "Red Line")],
                        stops: ["S1": Stop(id: "S1", name: "Main & 1st", lat: 41.79, lon: -87.6),
                                "S2": Stop(id: "S2", name: "Library", lat: 41.792, lon: -87.6),

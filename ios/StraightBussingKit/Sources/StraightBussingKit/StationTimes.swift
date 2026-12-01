@@ -23,6 +23,41 @@ public enum StationTimes {
     /// An estimate is moved this many seconds earlier (never before now or the stop before).
     public static let estEarlyS = 0.0
 
+    /// Per-line rule (lead decision 2026-11-30, rider safety first; RouteKnower E34b, web core/eta.js EST_LINE_SCALE, the same
+    /// table): only the lines listed here show an estimate in minutes, with this ride scale (in place of `estRideScale`):
+    /// on their filler rows the estimate came too late no more often than Passio's filler at every goal lead. Every other
+    /// line, and any line not listed, shows its estimates as the stops-away words with "Not live" at every lead (its
+    /// estimates are anchored to Passio's own late head times and came too late more often than the filler at any scale).
+    /// Passio's real times are unchanged.
+    public static let estLineScale: [String: Double] = [
+        "4346": 1,     // 53rd Street Express
+        "1078": 1,     // Central
+        "5703": 1,     // Midway Metra
+        "5704": 0.7,   // Downtown Campus Connector (scale 1 came too late 83% of the time at 5 min)
+    ]
+    /// Tests: another per-line table in place of `estLineScale` (nil: it; web _setLineScale).
+    nonisolated(unsafe) static var lineScaleOverride: [String: Double]? = nil
+    static var lineScale: [String: Double] { lineScaleOverride ?? estLineScale }
+
+    /// Does this line show its estimates in minutes (`estLineScale` lists it)?
+    public static func estMinutes(_ rid: String?) -> Bool {
+        guard let rid, !rid.isEmpty else { return false }
+        return lineScale[rid] != nil
+    }
+
+    /// The ride scale of a line's estimates: its `estLineScale` entry, else `estRideScale` (no minutes shown then).
+    public static func lineRideScale(_ rid: String?) -> Double {
+        guard let rid, let x = lineScale[rid] else { return estRideScale }
+        return x
+    }
+
+    /// Is a station time an estimate shown without minutes (the stops-away words with "Not live"): more than `estMaxMin`
+    /// ahead, or on a line without minutes (`estLineScale`). Without a line (`rid` nil) it goes by `estMaxMin` alone.
+    public static func estFar(kind: Kind, t: Double, rid: String?, now: Double) -> Bool {
+        guard kind == .est else { return false }
+        return TimeFmt.minsUntil(t, from: now) > estMaxMin || (rid != nil && !estMinutes(rid))
+    }
+
     /// Marks Passio's filler times (`StopTimeUpdate.filler`, web markFiller): walking the stop times in listed order, an
     /// entry whose time (arrival, else departure) is at least 0 and at most `fillerS` seconds after the previous listed
     /// entry that has a time is filler. The first entry of a run (its head) stays a live time; an entry without a time
@@ -164,9 +199,10 @@ public enum StationTimes {
         let (order, loop) = Notify.routeOrder(S.routeStops[rid])
         let n = order.count
         guard n > 0 else { return none }
+        let scale = lineRideScale(rid)   // the per-line rule (estLineScale)
         func ride(_ a: String?, _ b: String?) -> Double? {
             guard let a, let b, let x = ride0(rid, a, b), x.isFinite else { return nil }
-            return x * estRideScale
+            return x * scale
         }
         let list = busUpdates(L.trips, bus, rid), tid = bus.trip.tripId
         func same(_ x: String?) -> Bool { x != nil && tid != nil && x == tid }
@@ -351,13 +387,15 @@ public enum StationTimes {
         public var say: String
         /// A live "Now" (the live color).
         public var now: Bool
-        /// An estimate past `estMaxMin`: stops away, no minutes.
+        /// An estimate without minutes (past `estMaxMin`, or a line without minutes: `estFar`): stops away.
         public var far: Bool = false
     }
 
     /// live: "3 min" / "Now" (stale feed: "~3 min"), no tag; est: "~5 min" (at least 1) + "est.", more than `estMaxMin`
-    /// minutes ahead no minutes at all: "3 stops away" + "Not live" (nil without `away`); sched: "1:15 PM" + "Scheduled".
-    public static func words(t: Double, kind: Kind, now: Double, stale: Bool = false, away: Int? = nil, locale: Locale = .current) -> Shown? {
+    /// minutes ahead or on a line without minutes (`rid` not in `estLineScale`, `estFar`) no minutes at all: "3 stops
+    /// away" + "Not live" (nil without `away`); sched: "1:15 PM" + "Scheduled".
+    public static func words(t: Double, kind: Kind, now: Double, stale: Bool = false, away: Int? = nil, rid: String? = nil,
+                             locale: Locale = .current) -> Shown? {
         guard t.isFinite else { return nil }
         switch kind {
         case .sched:
@@ -365,7 +403,7 @@ public enum StationTimes {
             return Shown(text: c, tag: Words.sched, say: "\(Words.sched.lowercased()) \(c), not live", now: false)
         case .est:
             let m = TimeFmt.minsUntil(t, from: now)
-            if m > estMaxMin {
+            if estFar(kind: kind, t: t, rid: rid, now: now) {
                 guard let away else { return nil }
                 let w = awayWords(away)
                 return Shown(text: w.text, tag: Words.notLive, say: "\(w.say), \(Words.notLiveSay)", now: false, far: true)
@@ -385,7 +423,7 @@ public enum StationTimes {
     public static func list(_ rows: [StationTime], now: Double) -> [StationTime] {
         var seen = Set<String>(), out: [StationTime] = []
         for r in rows {
-            let far = r.kind == .est && TimeFmt.minsUntil(r.t, from: now) > estMaxMin
+            let far = estFar(kind: r.kind, t: r.t, rid: r.rid, now: now)
             if far && seen.contains(r.rid) { continue }
             seen.insert(r.rid)
             out.append(r)
@@ -423,6 +461,6 @@ public enum StationTimes {
 
     /// `words` for a station row (its kind and, for an estimate, its stops away).
     public static func words(_ row: StationTime, now: Double, stale: Bool = false, locale: Locale = .current) -> Shown? {
-        words(t: row.t, kind: row.kind, now: now, stale: stale, away: row.away, locale: locale)
+        words(t: row.t, kind: row.kind, now: now, stale: stale, away: row.away, rid: row.rid, locale: locale)
     }
 }
