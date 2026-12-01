@@ -127,6 +127,30 @@ def follower_never_dispatches_while_a_newer_run_is_active():
 
 
 @test
+def a_run_github_left_queued_for_hours_does_not_stop_the_chain():
+    """DC-032: a run that never gets a job (still 'queued' 3 h on) counted as the newest active run, so every later run
+    became its follower and dispatched nothing (the data repo's sync chain stopped 5 days on one)."""
+    T = 1_800_000_000
+    me = run(9, "in_progress", T, T)
+    assert C.decide([me, run(6, "queued", T - C.GHOST_S)], 9, T)[0] == "dispatch"
+    assert C.decide([me, run(6, "queued", T - C.GHOST_S + 60)], 9, T)[0] == "follower"       # may still start
+    assert C.decide([me, run(6, "queued", T - C.GHOST_S)], 9)[0] == "follower"               # no clock: as before
+    assert C.decide([me, run(6, "pending", T - 99999)], 9, T)[0] == "dispatch"                # parked: never active
+    assert C.decide([me, run(6, "in_progress", T - 99999, T + 60)], 9, T)[0] == "follower"    # running: never a ghost
+    assert C.ghost(run(6, "queued", T - C.GHOST_S), T) and not C.ghost(run(6, "in_progress", T - C.GHOST_S), T)
+    ghost_run = run(6, "queued", T - 2 * 86400)                   # dispatched two days ago, never ran
+    api = FakeApi([ghost_run, dict(run(9, "in_progress", T), job=iso(T))])
+    w = C.Watcher(api, 9, "a", T)
+    drive(w, T, T + 9000)
+    assert api.dispatched == ["b"] and w.state == "done:dispatched", (api.dispatched, w.state)
+    fresh = run(10, "queued", T + 2300)                           # queued minutes ago (DC-028): it leads, no dispatch
+    api = FakeApi([dict(run(9, "in_progress", T), job=iso(T)), fresh])
+    w = C.Watcher(api, 9, "a", T)
+    drive(w, T, T + 9000)
+    assert not api.dispatched, api.dispatched
+
+
+@test
 def kill_switches_and_api_errors_mean_no_dispatch():
     T = 1_800_000_000
     api = FakeApi([run(7, "in_progress", T)])

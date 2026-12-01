@@ -10,7 +10,8 @@ so a 70-min run overlaps its successor by ~30 min and never more than 2 runs exi
   1. collect.yml runs in one of two concurrency groups (slot a / b, cancel-in-progress: false). GitHub never
      runs two runs of one group at once, so at most 2 collect runs execute, whatever started them.
   2. A run dispatches at most once, and only while it is the ONLY queued / in-progress collect run (runs
-     parked by a concurrency group are 'pending' and don't count). Each run adds at most one run, no
+     parked by a concurrency group are 'pending' and don't count, nor does a run still 'queued' GHOST_S = 3 h after it
+     was created, which GitHub left behind: DC-032). Each run adds at most one run, no
      sooner than 40 min after it started: a chain, never a tree.
   3. If a newer run is active, that run leads the chain; this one only keeps watching in case it vanishes.
   4. Any GitHub API error means "don't dispatch". Gives up --until seconds (85 min) after it started.
@@ -69,6 +70,7 @@ LOCKSTEP_S = 300          # a backstop stands down next to a collect run whose j
 COLLECT_TITLE = "Collect ground truth"        # collect.yml's run-name for mode collect (the chain, idle runs, by hand)
 HOLD_MARGIN_S = 60        # another run's job must have run this long before a holding logger lets go (DC-028)
 HOLD_STALE_S = 180        # truth_logger.py ignores a hold that was not renewed this long (the watcher died)
+GHOST_S = 3 * 3600        # a run still queued (no job) this long after it was created is one GitHub left behind (DC-032)
 
 
 def retry_in(failures, every):
@@ -199,11 +201,22 @@ class _Confirm:
             return self._set("done:dispatched", f"{self.sent_why} (not seen starting yet)")
 
 
-def decide(runs, me):
+def ghost(r, now):
+    """A run GitHub left behind: still 'queued' (never given a job; 'pending' = parked behind its slot, which is real)
+    GHOST_S after it was created. The data repo's sync chain stopped for 5 days on one (dispatched 2026-11-25 8:39 AM,
+    queued since, DC-032); here a never-started run counts as the newest (_start_key), so it would make every later run
+    a follower and stop the chain. A real queued run starts within the hold's 90 min (DC-028: 75 min the longest)."""
+    created = _epoch(r.get("createdAt"))
+    return (now is not None and r.get("status") == "queued" and not r.get("jobStartedAt") and created is not None
+            and now - created >= GHOST_S)
+
+
+def decide(runs, me, now=None):
     """runs: gh run list JSON (databaseId, status, createdAt; jobStartedAt when > 1 run is active).
     -> (verdict, why). dispatch: I am the only active collect run. follower: a newer run is active and leads.
-    leader: only older runs are active; wait for them to end. unknown: I am not listed (stale API): do nothing."""
-    active = [r for r in runs if r.get("status") in ACTIVE]
+    leader: only older runs are active; wait for them to end. unknown: I am not listed (stale API): do nothing.
+    now: runs queued GHOST_S without a job are left out (ghost)."""
+    active = [r for r in runs if r.get("status") in ACTIVE and not ghost(r, now)]
     mine = next((r for r in active if int(r.get("databaseId") or 0) == me), None)
     if mine is None:
         return "unknown", f"run {me} is not listed as active ({len(active)} active)"
@@ -216,7 +229,7 @@ def decide(runs, me):
     return "leader", f"waiting for older run(s) {ids} to end before starting the next"
 
 
-def check(api, me):
+def check(api, me, now=None):
     """Workflow state + the run list + decide(). -> (verdict, why); verdict 'off' = the workflow is not active,
     'unknown' = an API error (never dispatch on it)."""
     try:
@@ -228,7 +241,7 @@ def check(api, me):
         if len(active) > 1:
             for r in active:
                 r["jobStartedAt"] = api.job_started(int(r["databaseId"]))
-        return decide(runs, me)
+        return decide(runs, me, time.time() if now is None else now)
     except Exception as ex:
         return "unknown", f"GitHub API error, not dispatching: {str(ex)[:200]}"
 
@@ -272,7 +285,7 @@ class Watcher(_Confirm):
         self.next_at = now + self.every
         if now >= self.deadline:
             return self._set("done:gave-up", f"no dispatch within {self.until / 60:.0f} min; last: {self.why}")
-        verdict, why = check(self.api, self.me)
+        verdict, why = check(self.api, self.me, now)
         if verdict == "off":
             return self._set("done:off", why)
         if verdict == "dispatch":
@@ -340,13 +353,13 @@ class Sleeper(_Confirm):
             if now < self.next_check:
                 return self._set("idle", mwhy)
             self.next_check = now + self.check_every
-            verdict, why = check(self.api, self.me)
+            verdict, why = check(self.api, self.me, now)
             if verdict == "off":
                 return self._set("done:off", why)
             if verdict == "follower":
                 return self._set("done:follower", why)
             return self._set("idle", mwhy)
-        verdict, why = check(self.api, self.me)
+        verdict, why = check(self.api, self.me, now)
         if verdict == "off":
             return self._set("done:off", why)
         if verdict == "follower":
