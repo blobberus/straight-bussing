@@ -2097,3 +2097,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5704,Downtown Campus Connector,1796184009,2026-12-01 22:00:09,drop,4,3,12649,8591,Rockefeller Chapel,1796184009,874028,12642;12646;12647,6,4,0,,,1,
 5704,Downtown Campus Connector,1796184161,2026-12-01 22:02:41,drop,3,2,12647,8654,59th & Ellis,1796184161,874028,12642;12646,6,4,0,,,1,
 5704,Downtown Campus Connector,1796184608,2026-12-01 22:10:08,drop,2,1,12646,132963,Gleacher Center,1796184608,874028,12642,6,4,0,,,1,
+1076,South,1796186569,2026-12-01 22:42:49,drop,2,1,4538,8630,Levi Hall (W),1796186569,501647,12644,2,2,0,,,1,
