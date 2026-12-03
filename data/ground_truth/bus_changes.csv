@@ -2220,3 +2220,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5704,Downtown Campus Connector,1796270737,2026-12-02 22:05:37,drop,4,3,12647,8612,Goldblatt Pavilion,1796270737,874028,12642;12645;12649,6,4,0,,,1,
 5704,Downtown Campus Connector,1796270946,2026-12-02 22:09:06,drop,3,2,12645,132968,Roosevelt Station,1796270946,874028,12642;12649,6,4,0,,,1,
 5704,Downtown Campus Connector,1796270954,2026-12-02 22:09:14,drop,2,1,12649,155006,E Randolph St & S Michigan Ave,1796270954,874028,12642,6,4,0,,,1,
+6126,Apostolic/Drexel,1796277211,2026-12-02 23:53:31,drop,2,1,4324,8630,Levi Hall (W),1796277211,501491,4327,3,3,0,,,,
