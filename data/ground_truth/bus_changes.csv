@@ -2397,3 +2397,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5716,South Loop Shuttle,1796433415,2026-12-04 19:16:55,drop,2,1,4317,8579,Reynolds Club,1796433415,501794,4320,1,1,0,,,1,
 5716,South Loop Shuttle,1796433449,2026-12-04 19:17:29,add,1,2,4320,,,1796433750,501793,4317,1,1,0,,,,0
 5704,Downtown Campus Connector,1796434265,2026-12-04 19:31:05,add,3,4,12646,,,1796434570,874028,12642;12647;12649,6,6,0,,,,0
+5699,Red Line/Arts Block,1796435263,2026-12-04 19:47:43,drop,3,2,12644,138836,Midway Plaisance & Cottage Grove,1796435263,690526,12648;4315,2,2,0,,,1,
