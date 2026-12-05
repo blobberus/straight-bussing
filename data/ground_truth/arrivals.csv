@@ -178745,3 +178745,8 @@ epoch,ts_utc,local_time,dow,hour,minute_of_day,route_id,route_name,trip_id,vehic
 1796450562,2026-12-05T06:02:42Z,2026-12-05 00:02:42,5,0,2,1078,Central,,4313,8579,Reynolds Club,South University Avenue,41.79134,-87.59802,14,,,,,,,,,gps
 1796450593,2026-12-05T06:03:13Z,2026-12-05 00:03:13,5,0,3,5716,South Loop Shuttle,501798,4320,8619,57th Street Metra Station (E),East 57th Street,41.79149,-87.58686,1,8579,939.2,1796449640,953,4.77,,,,transition
 1796450593,2026-12-05T06:03:13Z,2026-12-05 00:03:13,5,0,3,5716,South Loop Shuttle,501798,4320,141882,57th St. & Metra (SB),South Stony Island Avenue,41.79121,-87.5868,3,,,,,,72,,,proximity
+1796450523,2026-12-05T06:02:03Z,2026-12-05 00:02:03,5,0,2,5700,Friend Center/Metra,499521,4322,8612,Goldblatt Pavilion,5801 South Ellis Avenue,41.78774,-87.60361,12,,,,,,5,,,pass
+1796450690,2026-12-05T06:04:50Z,2026-12-05 00:04:50,5,0,4,1078,Central,501746,4313,8635,Ellis Garage & Ratner Athletic Center (East),South Ellis Avenue,41.79432,-87.6013,8,,,,,,,,,gps
+1796451875,2026-12-05T06:24:35Z,2026-12-05 00:24:35,5,0,24,5716,South Loop Shuttle,501798,4320,8621,Roosevelt CTA Station,3 East Roosevelt Road,41.86732,-87.62707,2,,,,,,325,1796450746,721,proximity
+1796453110,2026-12-05T06:45:10Z,2026-12-05 00:45:10,5,0,45,5716,South Loop Shuttle,501798,4320,9593,International House,South Dorchester Avenue,41.78786,-87.59148,4,8621,11283.7,1796451875,1235,12.4,16,,,proximity
+1796453277,2026-12-05T06:47:57Z,2026-12-05 00:47:57,5,0,47,5716,South Loop Shuttle,501798,4320,8579,Reynolds Club,South University Avenue,41.79134,-87.59802,5,9593,943.4,1796453110,167,6.25,,1796453794,1074,pass
