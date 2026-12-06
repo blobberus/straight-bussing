@@ -179844,3 +179844,4 @@ epoch,ts_utc,local_time,dow,hour,minute_of_day,route_id,route_name,trip_id,vehic
 1796536783,2026-12-06T05:59:43Z,2026-12-05 23:59:43,5,23,1439,5716,South Loop Shuttle,501799,4320,8579,Reynolds Club,South University Avenue,41.79134,-87.59802,5,,,,,,,,,gps
 1796537970,2026-12-06T06:19:30Z,2026-12-06 00:19:30,6,0,19,5716,South Loop Shuttle,501798,4320,8621,Roosevelt CTA Station,3 East Roosevelt Road,41.86732,-87.62707,2,,,,,,0,1796539721,999,transition
 1796539299,2026-12-06T06:41:39Z,2026-12-06 00:41:39,6,0,41,5716,South Loop Shuttle,501798,4320,9593,International House,South Dorchester Avenue,41.78786,-87.59148,4,8621,11283.7,1796537970,1329,8.49,0,,,pass
+1796540419,2026-12-06T07:00:19Z,2026-12-06 01:00:19,6,1,60,5716,South Loop Shuttle,501798,4320,8579,Reynolds Club,South University Avenue,41.79134,-87.59802,5,9593,943.4,1796539299,1120,0.84,0,,,pass
