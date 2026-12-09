@@ -348,7 +348,15 @@ struct RouteScheduleView: View, Equatable {
         a.rid == b.rid && a.day == b.day && a.alertIds == b.alertIds && a.version == b.version
     }
 
-    var body: some View { service(model.staticData.service) }
+    // its own leading stack: wrapped by .equatable() the children would otherwise sit in an implicit centered one (the
+    // "SCHEDULE" title and "No schedule changes ..." were centered in the CI gallery)
+    var body: some View {
+        let svc = model.staticData.service
+        if Schedule.routeService(svc, rid) != nil || model.alerts.contains(where: { alertIds.contains($0.id) }) {
+            VStack(alignment: .leading, spacing: 10) { service(svc) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 
     @ViewBuilder func service(_ svc: ServiceData) -> some View {
         let alerts = model.alerts.filter { alertIds.contains($0.id) }
