@@ -293,7 +293,12 @@ recomputed on zoom, honoring reduced motion (static), never intercepting taps.
             spans:[['HH:MM','HH:MM']], dep?:[first, gap, ...] /* 2026-11-09: departures at `at`, delta-coded service-day minutes */ } },
     exceptions: [{ date:'YYYY-MM-DD', type:'removed'|'added', days?:dayKey, hours: null | day entry (with buses + dep since 2026-11-09) }],   // calendar_dates in feed window
     at?: stop_id,   // 2026-11-09: the reference stop of the dep lists (the stop most trips leave from)
-  } } }
+    posted?: { days:[dayKey], hours:[['HH:MM','HH:MM']], windows:[{from, to, every:int|[min,max], set?:true}], last?:'HH:MM',
+               from?:stop_id, text, breaks?:'academic' },   // 2026-12-08: the University's posted schedule (build_gtfs --posted)
+  } },
+  posted?: { source:'https://safety-security.uchicago.edu/...', checked:'YYYY-MM-DD' } }
+// with --posted (the deployed site), a posted route's days carry the posted hours as first / last / spans and bus counts
+// only inside them; its trips (dep, timetable.json) follow the posted days, set times and final departure
 ```
 ```js
 // core/schedule.js (pure; Chicago local time; never throws; null/[] when no data)
@@ -1900,3 +1905,56 @@ sb-v2-97).
   and stop under a bus menu), e2e-busmenu.js in e2e.test.html (the real app: tap a bus > its menu > See the whole route
   > Back = the same bus's menu > Back = the Routes list), e2e.js (a bus tap keeps the camera and the sheet collapsed),
   data-state.js (store.busMenu). css/bus.css; sw see web/sw.js.
+
+## The posted schedule (2026-12-08, owner: "the bus schedules especially 53st are laid out in a confusing way. They are also not following the posted proper schedule on the UCHIcago bus schedule. Fix this.")
+
+- **What was wrong.** Passio's timetable differs from the schedule the University posts
+  (https://safety-security.uchicago.edu/en/transportation/shuttle-services), and the logged arrivals side with the
+  posted one. The 53rd Street Express has a 7:00 PM trip that never ran on 43 weekdays, so the page said "Scheduled
+  until 7:25 PM", "1 trip 7:00 PM" and "11 AM to 8 PM: 1 bus". North, South and East had trips from midnight to
+  4:30 AM, against a posted 4 PM to 12 AM. The night routes ran every 15 min after 9 PM, against a posted every 30 on
+  the hour and half-past. South ran every 15, against a posted 30. Friend Center/Metra ran on weekends; it is posted
+  Mon-Fri. Drexel and Apostolic had 10:00 AM departures; their posted final departure is 9:50. Central ended at
+  11:14 PM; it is posted until 12. Evidence and open questions: docs/POSTED-SCHEDULE.md, DC-034.
+- **Data.** `data/posted_schedule.json` holds the page's schedule per route (its `_about` explains the fields).
+  `tools/posted_schedule.py apply()` rewrites Passio's GTFS tables in memory (module docstring):
+  - the posted days (a calendar copied per route);
+  - academic breaks for the South Loop Shuttle;
+  - trips inside the posted windows and no later than the final departure;
+  - in a window with set times, only trips on the grid, and a missing set time is filled from Passio's own nearest
+    trip when Passio has at least half of that window's times;
+  - frequency trips written out one per start;
+  - stops past the posted end + 15 min (South Loop 30) cut.
+
+  `build_gtfs.py --posted` builds only service.json and timetable.json from it, with `posted_service`: posted hours as
+  first / last / spans, bus counts inside them, and the `posted` blocks. pages.yml deploys with `--posted`. The
+  collector (collect.yml, service_gate), the archive, replays and the research builds call build_gtfs without it and
+  keep Passio's raw timetable, so collection windows and model baselines did not move. Routes, stops, shapes, segments
+  and data/route_patterns.json are byte-identical either way. Tests: tools/test_posted.py (collector-tests.yml);
+  tools/test_timetable.py reads the committed 53rd at 7:00 AM to 6:00 PM.
+- **Route page** (web/js/ui/views/route.js `renderService`; core/schedule.js `postedOf`, `scheduleRows`,
+  `untimedWindows`, `timesRows`, `untimedText`; Kit `Schedule` the same). One section, "Schedule", read like the
+  posted page:
+  1. Calendar changes and route alerts first.
+  2. Then one card:
+     - the week's hours ("Mon-Fri 7:00 AM to 6:00 PM", "Sat-Sun No service");
+     - day tabs only for days with service (a weekday route on a weekend shows its weekday schedule under "No
+       service today. Next service Monday.");
+     - "How often, today", one row per posted window with the time range first ("7:00 to 8:00 AM" "Every 30 min";
+       a posted range "Every 15 to 30 min"; "approximately every 25" "About every 25 min"; no posted pace: the
+       timetable's, hourlyHeadways);
+     - "Last bus 6:00 PM from Harper Court (NE Corner)";
+     - Show all times, where a window with a posted pace but no set times is one row ("Every 15 to 30 min, no set
+       times"), never Passio's minutes, and the button is hidden when nothing has set times (Red Line, Downtown
+       Campus Connector);
+     - the disclaimer ("Posted schedule, times at ...").
+  3. The bars for the same day.
+  4. "No schedule changes in the next 30 days."
+  5. The source line, with a link only to the University's page.
+- **Stop list.** With no live bus, the stations' Scheduled times jump back where the timetable has a bus out (the
+  stations behind it wait for the next trip). `schedGhosts` finds those places: a Scheduled time later than the next
+  station's. The page lists "Scheduled bus between X and Y, not live" above the stops and draws a dashed marker with a
+  clock on the rail, never a filled bus. sw `sb-v2-159`, `sb-v2-160`.
+- **Keeping it right.** Re-check the page every quarter and after Passio changes its timetable. Edit
+  data/posted_schedule.json (its `checked` date too) and run `python tools/test_posted.py`. The deploy rebuilds
+  web/data.
