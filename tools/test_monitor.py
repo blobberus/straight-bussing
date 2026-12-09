@@ -181,6 +181,26 @@ def test_tail_of_the_data_csv_uses_explicit_byte_ranges():
     assert not partial and size == len(data) and text.encode() == data
 
 
+def test_status_counts_the_rotated_arrivals_parts():
+    """After arrivals.csv's first rotation (Dec 8, DC-033) the live file holds only the newest rows: status names the
+    archive parts too, from the data branch's archive/ listing (only arrivals-*.csv; an unreadable listing = none)."""
+    m = load_monitor(TOOLS.parent)
+    real = m.gh
+    m.gh = lambda path, token=None: [{"name": "arrivals-20261208-1449.csv", "size": 40_000_000},
+                                     {"name": "predictions-20261120-0536.csv", "size": 9}, {"name": "x.txt", "size": 1},
+                                     {"name": "arrivals-20270201-0900.csv", "size": 2_000_000}]
+    try:
+        parts = m.archive_parts(None)
+        assert parts == [("arrivals-20261208-1449.csv", 40_000_000), ("arrivals-20270201-0900.csv", 2_000_000)], parts
+        m.gh = lambda path, token=None: (_ for _ in ()).throw(OSError("offline"))
+        assert m.archive_parts(None) == []
+    finally:
+        m.gh = real
+    assert m.parts_text(parts, 210) == " + 2 rotated parts (42.0 MB, ~200,000 rows)", m.parts_text(parts, 210)
+    assert m.parts_text([("arrivals-1.csv", 21_000)], 210) == " + 1 rotated part (0.0 MB, ~100 rows)"
+    assert m.parts_text([], 210) == ""
+
+
 def test_coverage_math():
     m = load_monitor(TOOLS.parent)
     iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))

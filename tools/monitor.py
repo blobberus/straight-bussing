@@ -424,8 +424,29 @@ def fetch_tail(url, n=65536, opener=None):
     return body.decode("utf-8", "replace"), size, bool(cr) and start > 0
 
 
+def archive_parts(token):
+    """arrivals.csv's rotated parts on the data branch (merge_arrivals.py --rotate-mb 40: archive/arrivals-<stamp>.csv,
+    DC-033) -> [(name, size bytes)], oldest first; [] when there is none or the listing cannot be read."""
+    try:
+        items = gh(f"/repos/{REPO}/contents/{CSV.rsplit('/', 1)[0]}/archive?ref=data", token)
+    except (urllib.error.URLError, OSError, ValueError):
+        return []
+    return sorted((x["name"], int(x.get("size") or 0)) for x in items if isinstance(x, dict)
+                  and str(x.get("name", "")).startswith("arrivals-") and str(x.get("name", "")).endswith(".csv"))
+
+
+def parts_text(parts, avg_row_bytes):
+    """' + 1 rotated part (40.0 MB, ~186,000 rows)' for the status line (rows estimated from the live file's average row),
+    '' without parts."""
+    if not parts:
+        return ""
+    size = sum(s for _, s in parts)
+    rows = int(size / max(1, avg_row_bytes))
+    return f" + {len(parts)} rotated part{'s' if len(parts) > 1 else ''} ({size / 1e6:.1f} MB, ~{rows:,} rows)"
+
+
 def data_branch(token):
-    """-> dict(commit_age, msg, size, rows, rows_exact, newest) or None if the branch is missing."""
+    """-> dict(commit_age, msg, size, rows, rows_exact, newest, parts, avg) or None if the branch is missing."""
     try:
         b = gh(f"/repos/{REPO}/branches/data", token)
     except urllib.error.HTTPError as e:
@@ -444,9 +465,10 @@ def data_branch(token):
         eps = [int(ln.split(",", 1)[0]) for ln in rows if ln.split(",", 1)[0].isdigit()]
         avg = max(1, sum(len(ln) + 1 for ln in rows) / max(1, len(rows)))
         out.update(size=size, rows=len(rows) if exact else int(size / avg), rows_exact=exact,
-                   newest=max(eps) if eps else None)
+                   newest=max(eps) if eps else None, avg=avg if rows else 210)
     except urllib.error.HTTPError as e:
         out.update(size=0, rows=0, rows_exact=True, newest=None, csv_error=f"http {e.code}")
+    out["parts"] = archive_parts(token)   # after a rotation the live file holds only the newest rows (DC-033)
     return out
 
 
@@ -552,7 +574,8 @@ def status(ctx, a):
         else:
             nw = f", newest arrival {ts(db['newest'])[:16]} ({age(now - db['newest'])} ago)" if db.get("newest") else ""
             csv_txt = (f"could not be read ({db['csv_error']}), so the 3-hour no-new-arrivals check is off" if db.get("csv_error")
-                       else f"{db['size'] / 1e6:.2f} MB, {'' if db['rows_exact'] else '~'}{db['rows']:,} rows{nw}")
+                       else f"{db['size'] / 1e6:.2f} MB, {'' if db['rows_exact'] else '~'}{db['rows']:,} rows{nw}"
+                       + parts_text(db.get("parts") or [], db.get("avg") or 210))
             print(f"data      last commit {age(db['commit_age'])} ago ({db['msg']}); arrivals.csv {csv_txt}")
             if vehicles and db.get("newest") and now - db["newest"] > 3 * 3600:
                 due = first_merge_due(runs, now)
