@@ -54,9 +54,11 @@ jobs:
           REPLACE: ${{ inputs.replace }}
         run: |
           args=(--catch-up 85 --work "$RUNNER_TEMP/work" --arrivals databranch/data/ground_truth/arrivals.csv)
+          # arrivals.csv's rotated parts go right after --arrivals (it takes them all; DC-033 item 4: after another
+          # option they were stray arguments and archive_day.py stopped at the first rotation, Dec 8)
+          for f in databranch/data/ground_truth/archive/arrivals-*.csv; do [ -f "$f" ] && args+=("$f"); done
           # the timetable each day was collected with (falls back to today's download for days before 2026-11-01)
           args+=(--gtfs-versions databranch/data/ground_truth/gtfs_versions.csv --gtfs-store databranch/data/ground_truth/gtfs)
-          for f in databranch/data/ground_truth/archive/arrivals-*.csv; do [ -f "$f" ] && args+=("$f"); done
           [ -f "$RUNNER_TEMP/gtfs.zip" ] && args+=(--gtfs "$RUNNER_TEMP/gtfs.zip")
           # service alert versions of the day (alerts-<day>.csv.gz; optional, skipped if the file is missing)
           args+=(--alerts databranch/data/ground_truth/alerts.csv)
