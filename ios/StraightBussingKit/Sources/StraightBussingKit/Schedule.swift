@@ -336,19 +336,22 @@ public enum Schedule {
         return out
     }
 
-    /// One "Schedule by hour" range (web hourlyHeadways segment).
+    /// One "How often" range (web hourlyHeadways / scheduleRows segment).
     public struct Headway: Codable, Hashable, Sendable {
-        public enum Kind: String, Codable, Sendable { case every, about, trips, none }
+        /// range: a posted range ("Every 15 to 30 min", `scheduleRows`).
+        public enum Kind: String, Codable, Sendable { case every, about, range, trips, none }
         public var kind: Kind
         /// Service-day minutes (may be >= 1440 after midnight).
         public var from: Int
         public var to: Int
-        /// Minutes between buses (every / about).
+        /// Minutes between buses (every / about; the shortest of a range).
         public var min: Int?
+        /// The longest of a posted range (range).
+        public var max: Int?
         /// Trips (trips).
         public var n: Int?
-        public init(kind: Kind, from: Int, to: Int, min: Int? = nil, n: Int? = nil) {
-            self.kind = kind; self.from = from; self.to = to; self.min = min; self.n = n
+        public init(kind: Kind, from: Int, to: Int, min: Int? = nil, max: Int? = nil, n: Int? = nil) {
+            self.kind = kind; self.from = from; self.to = to; self.min = min; self.max = max; self.n = n
         }
     }
 
@@ -529,9 +532,9 @@ public enum Schedule {
         return x + join + y
     }
 
-    /// Words for one range (web headwayLine): text "Every 30 min" | "About every 20 min" | "1 trip" | "2 trips" |
-    /// "No service"; when "7:00 to 10:00 AM" | "11:00 PM" | "6:00 and 7:00 PM"; say = what VoiceOver reads ("Every 30
-    /// minutes, 7:00 to 10:00 AM").
+    /// Words for one range (web headwayLine): text "Every 30 min" | "About every 20 min" | "Every 15 to 30 min" (a posted
+    /// range) | "1 trip" | "2 trips" | "No service"; when "7:00 to 10:00 AM" | "11:00 PM" | "6:00 and 7:00 PM"; say = what
+    /// VoiceOver reads ("Every 30 minutes, 7:00 to 10:00 AM").
     public struct HeadwayLine: Codable, Hashable, Sendable {
         public var text: String
         public var when: String
@@ -545,6 +548,9 @@ public enum Schedule {
         case .every, .about:
             let lead = seg.kind == .about ? "About every" : "Every", m = seg.min ?? 0
             text = "\(lead) \(m) min"; say = "\(lead) \(minutes(m))"; when = clockPair(seg.from, seg.to, clock, " to ")
+        case .range:
+            let a = seg.min ?? 0, b = seg.max ?? 0
+            text = "Every \(a) to \(b) min"; say = "Every \(a) to \(minutes(b))"; when = clockPair(seg.from, seg.to, clock, " to ")
         case .trips:
             let n = seg.n ?? 1
             text = n == 1 ? "1 trip" : "\(n) trips"; say = text
@@ -553,6 +559,136 @@ public enum Schedule {
             text = "No service"; say = text; when = clockPair(seg.from, seg.to, clock, " to ")
         }
         return HeadwayLine(text: text, when: when, say: "\(say), \(when)")
+    }
+}
+
+// The posted schedule (owner 2026-12-08: "the bus schedules especially 53st are laid out in a confusing way. They are
+// also not following the posted proper schedule on the UChicago bus schedule."; web core/schedule.js postedOf,
+// scheduleRows, untimedWindows, timesRows, untimedText; PostedScheduleTests runs the web's cases). web/data is built with
+// the University's posted schedule over Passio's timetable (tools/posted_schedule.py): its hours are the days' hours,
+// and service.json keeps what the page says per route as `posted`. The route page reads like that page: hours, then how
+// often with the time range first, then the last bus.
+extension Schedule {
+    /// One posted window in service-day minutes (>= 1440 after midnight): `every` + `max` = a posted range ("every 15-30
+    /// min"); `every` alone without `set` = "approximately every N"; neither = no posted pace (the timetable's then).
+    public struct PostedWindow: Hashable, Sendable {
+        public var from: Int
+        public var to: Int
+        public var every: Int?
+        public var max: Int?
+        /// The page posts set times for it ("on the hour and half-past the hour").
+        public var set: Bool
+        public init(from: Int, to: Int, every: Int? = nil, max: Int? = nil, set: Bool = false) {
+            self.from = from; self.to = to; self.every = every; self.max = max; self.set = set
+        }
+    }
+
+    /// A route's posted schedule, cleaned (`postedOf`).
+    public struct Posted: Hashable, Sendable {
+        /// Day keys it covers.
+        public var days: [String]
+        /// Posted hours [[from, to]] in service-day minutes.
+        public var hours: [[Int]]
+        /// In time order.
+        public var windows: [PostedWindow]
+        /// The posted final departure (service-day minutes); nil when none is posted.
+        public var last: Int?
+        /// The stop id the final departure leaves from ("" when not posted).
+        public var from: String
+        public var text: String
+    }
+
+    /// The posted schedule of a route (service.json routes[rid].posted), cleaned; nil without one or without a usable
+    /// window. A window needs 'HH:MM' from < to; `every` is a whole number > 0 or a range [a, b] with 0 < a < b; `set`
+    /// counts only for a single pace.
+    public static func postedOf(_ service: ServiceData?, _ rid: String) -> Posted? {
+        guard let p = routeService(service, rid)?.posted else { return nil }
+        var windows: [(Int, PostedWindow)] = []
+        for w in p.windows {
+            guard let a = mins(w.from), let b = mins(w.to), a < b else { continue }
+            var every: Int? = nil, max: Int? = nil
+            switch w.every {
+            case .list(let l)? where l.count == 2 && l.allSatisfy({ $0 > 0 }) && l[0] < l[1]: every = l[0]; max = l[1]
+            case .one(let n)? where n > 0: every = n
+            default: break
+            }
+            windows.append((windows.count, PostedWindow(from: a, to: b, every: every, max: max, set: w.set == true && every != nil && max == nil)))
+        }
+        guard !windows.isEmpty else { return nil }
+        let hours = p.hours.compactMap { x -> [Int]? in
+            guard x.count >= 2, let a = mins(x[0]), let b = mins(x[1]), a < b else { return nil }
+            return [a, b]
+        }
+        let sorted = windows.sorted { $0.1.from != $1.1.from ? $0.1.from < $1.1.from : $0.0 < $1.0 }.map { $0.1 }   // stable, like the web's sort
+        return Posted(days: p.days.filter(dayKeys.contains), hours: hours, windows: sorted, last: mins(p.last), from: p.from ?? "", text: p.text ?? "")
+    }
+
+    /// How often a bus comes on one service day, as rows for the route page (web scheduleRows): with a posted schedule one
+    /// row per posted window, its time range first like the University's page ("7:00 to 8:00 AM" + "Every 30 min"): set
+    /// times "Every N min" (every), a posted "approximately every N" "About every N min" (about), a posted range "Every 15
+    /// to 30 min" (range); a window with no posted pace reads the timetable's departures inside it (`hourlyHeadways`).
+    /// Without one (or no departures that day): `hourlyHeadways(deps)`, as before.
+    public static func scheduleRows(_ posted: Posted?, _ deps: [Int]) -> [Headway] {
+        let d = deps.filter { $0 >= 0 }
+        guard let posted, !d.isEmpty else { return hourlyHeadways(d) }
+        var out: [Headway] = []
+        for w in posted.windows {
+            if let max = w.max { out.append(Headway(kind: .range, from: w.from, to: w.to, min: w.every, max: max)) }
+            else if let e = w.every { out.append(Headway(kind: w.set ? .every : .about, from: w.from, to: w.to, min: e)) }
+            else { out += hourlyHeadways(d.filter { $0 >= w.from && $0 <= w.to }) }
+        }
+        return out
+    }
+
+    /// The windows whose times are not listed one by one (web untimedWindows): a posted pace without set times ("every
+    /// 10-20 min", "approximately every 25 minutes"). The page posts no times for them, so the times table says so instead
+    /// of listing Passio's minutes.
+    public static func untimedWindows(_ posted: Posted?) -> [PostedWindow] {
+        posted?.windows.filter { !$0.set && $0.every != nil } ?? []
+    }
+
+    /// One row of the times table (`timesRows`): an hour of departures, or a window with a posted pace but no set times.
+    public enum TimesEntry: Hashable, Sendable {
+        case hour(HourRow)
+        case note(PostedWindow)
+        public var noteWindow: PostedWindow? { if case .note(let w) = self { return w }; return nil }
+        public var hourRow: HourRow? { if case .hour(let r) = self { return r }; return nil }
+    }
+
+    /// The times table's rows (owner 2026-11-09 "exactly what time of day the bus can be expected"; 2026-12-08 the posted
+    /// schedule; web timesRows): departures by hour (`hourRows`), except inside a window with a posted pace but no set
+    /// times, which is one row of its own instead (in time order). A departure on a window's end belongs to the window
+    /// after it (9:00 PM starts "every 30 min"), unless none follows.
+    public static func timesRows(_ posted: Posted?, _ deps: [Int]) -> [TimesEntry] {
+        let all = posted?.windows ?? []
+        let un = all.indices.filter { !all[$0].set && all[$0].every != nil }
+        func inside(_ m: Int) -> Int? {
+            un.first { i in
+                let w = all[i]
+                return m >= w.from && (m < w.to || (m == w.to && !all.indices.contains { $0 != i && all[$0].from == w.to }))
+            }
+        }
+        var out: [TimesEntry] = [], shown = Set<Int>()
+        for m in Array(Set(deps.filter { $0 >= 0 })).sorted() {
+            if let i = inside(m) {
+                if shown.insert(i).inserted { out.append(.note(all[i])) }
+                continue
+            }
+            let h = m / 60
+            if case .hour(var last)? = out.last, last.h == h {
+                last.times.append(m)
+                out[out.count - 1] = .hour(last)
+            } else {
+                out.append(.hour(HourRow(h: h, times: [m])))
+            }
+        }
+        return out
+    }
+
+    /// Words for a times-table note row (web untimedText): "Every 15 to 30 min, no set times" / "About every 25 min, no
+    /// set times".
+    public static func untimedText(_ w: PostedWindow) -> String {
+        (w.max.map { "Every \(w.every ?? 0) to \($0) min" } ?? "About every \(w.every ?? 0) min") + ", no set times"
     }
 }
 
