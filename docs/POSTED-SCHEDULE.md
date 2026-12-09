@@ -103,10 +103,9 @@ holds on the South Loop Shuttle's break days: the calendar change that removes t
 - Live times, live buses and the operator's alerts: Passio's live feed, as before.
 - The collector: each collect run rebuilds its own `web/data` from Passio's raw zip (`collect.yml`, no `--posted`), so
   its stop lists and `bus_changes.csv`'s timetable bus counts are Passio's. One part reads the committed copy instead:
-  the gate (`tools/service_gate.py`) runs before that rebuild and so reads the posted hours. Checked on Dec 7 to 14
-  plus a break Saturday: the only scheduled starts it loses are Friend Center/Metra's weekend 5 AM (it never runs then)
-  and the South Loop Shuttle's 6 PM on break Saturdays, when the night lines keep the collector on from 3:15 PM
-  anyway. No row is lost (DC-034).
+  the gate (`tools/service_gate.py`) runs before that rebuild. It reads each day's `listed` hours (Passio's, break days
+  included), so it sees Passio's timetable on every day but Friend Center/Metra's weekends, which the posted schedule
+  drops and which never ran (checked Dec 7 to Jan 10 against a raw build; DC-034).
 - Research: the daily archive (`archive.yml`, `build_gtfs.py --zip`), replays (`tools/replay_day.py`), the forecast
   tables' timetable columns, `service_seen.json`'s listed hours and every RouteKnower experiment use Passio's raw
   timetable, so earlier and later scores stay comparable.
