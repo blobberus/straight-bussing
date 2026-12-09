@@ -445,6 +445,31 @@ def parts_text(parts, avg_row_bytes):
     return f" + {len(parts)} rotated part{'s' if len(parts) > 1 else ''} ({size / 1e6:.1f} MB, ~{rows:,} rows)"
 
 
+POSTED_CHECK = "posted-check.yml"
+
+
+def posted_check(runs, now):
+    """The weekly check of the University's posted schedule page (tools/check_posted.py, Mondays) -> (line, issue or
+    None); runs = that workflow's runs, newest first. A failed check means the page changed: the app still shows the
+    old posted schedule until data/posted_schedule.json is updated."""
+    done = [r for r in runs or [] if r.get("status") == "completed"]
+    if not done:
+        return "posted    no check of the University's schedule page yet (posted-check.yml, Mondays)", None
+    r = done[0]
+    when = epoch(r.get("run_started_at") or r["created_at"])
+    line = f"posted    University's schedule page checked {ts(when)[:10]} ({age(now - when)} ago): "
+    if r.get("conclusion") == "failure":
+        return (line + "CHANGED", (1, "the University's posted shuttle schedule changed (posted-check.yml)",
+                f"read run {r['html_url']}'s summary, update data/posted_schedule.json (docs/POSTED-SCHEDULE.md), "
+                "python tools/build_gtfs.py --posted, commit web/data"))
+    if r.get("conclusion") != "success":
+        return line + f"{r.get('conclusion') or 'unknown'} (not a page change)", None
+    if now - when > 9 * 86400:
+        return (line + "matched",
+                (1, f"no check of the posted schedule page for {age(now - when)}", "Actions -> Posted schedule check -> Run workflow"))
+    return line + "matched", None
+
+
 def data_branch(token):
     """-> dict(commit_age, msg, size, rows, rows_exact, newest, parts, avg) or None if the branch is missing."""
     try:
@@ -585,6 +610,13 @@ def status(ctx, a):
                     issues.append((1, "buses are running but no new arrivals merged for 3 h", "read the last runs' logs"))
     except Exception as e:
         print(f"data      could not read the data branch: {e}")
+    try:
+        line, issue = posted_check(gh(f"/repos/{REPO}/actions/workflows/{POSTED_CHECK}/runs?per_page=5", token)["workflow_runs"], now)
+        print(line)
+        if issue:
+            issues.append(issue)
+    except Exception as e:
+        print(f"posted    could not read the posted schedule checks: {e}")
     pid, st = read_pid(ctx), load_state(ctx)
     left = sorted(ctx.runs.glob("run-*.csv")) if ctx.runs.exists() else []
     if alive(pid):
