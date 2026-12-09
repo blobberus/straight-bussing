@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_gtfs as BG
+import check_posted as CP
 import posted_schedule as PS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -277,6 +278,62 @@ def the_posted_file_is_well_formed():
                 assert r.get("from"), (rid, "set times need the stop they leave from")
         assert R.last is not None and any(a <= R.last <= b for a, b in hours), rid
         assert all(R.window(g) == "set" for g in R.grid), rid
+        assert r.get("check") and all(isinstance(x, str) and len(x) > 10 for x in r["check"]), (rid, "check phrases")
+    assert isinstance(p.get("page_routes"), int) and p["page_routes"] >= len(p["routes"])
+
+
+PAGE = """<html><head><style>.x{}</style><script>var a = "Mon-Fri";</script></head><body>
+<h2>UGo Daytime Shuttle Routes</h2>
+<div><h3>53rd Street Express (YELLOW)</h3><p>Mon-Fri, 7am-6pm, 7am-8am every 30 min, 8am-10:30am every 15&nbsp;minutes,
+10:30am-6pm every 30 min</p><a>More</a></div>
+<div><h3>Drexel Route (PURPLE)</h3><p>Mon-Fri, 5am-10am, every 10 min</p><p>The final departure from 61st Street and
+Drexel Avenue is at 9:50 a.m.</p></div>
+<h2>Train Stations</h2><p>Metra Electric (GOLD) Mon-Fri, all day</p></body></html>"""
+CHECKS = {"routes": {"4346": {"name": "53rd Street Express", "check": [
+    "53rd Street Express (YELLOW) Mon-Fri, 7am-6pm, 7am-8am every 30 min, 8am-10:30am every 15 minutes, 10:30am-6pm every 30 min"]},
+    "5701": {"name": "Drexel", "check": ["Drexel Route (PURPLE) Mon-Fri, 5am-10am, every 10 min",
+                                         "The final departure from 61st Street and Drexel Avenue is at 9:50 a.m."]}},
+    "page_routes": 2}
+
+
+@test
+def check_posted_matches_the_page_word_for_word_tags_and_spaces_aside():
+    text = CP.page_text(PAGE)
+    assert "var a" not in text and ".x{}" not in text, text
+    assert CP.changes(CHECKS, text) == [], CP.changes(CHECKS, text)
+
+
+@test
+def check_posted_names_a_changed_route_and_a_new_one():
+    text = CP.page_text(PAGE.replace("7am-6pm", "7am-7pm").replace("9:50 a.m.", "10:00 a.m."))
+    got = CP.changes(CHECKS, text)
+    assert [r for r, _ in got] == ["4346", "5701"], got
+    assert "no longer on the page" in got[0][1] and "7am-6pm" in got[0][1]
+    more = PAGE.replace("<h2>Train Stations", "<div><h3>Gleacher Express (BLUE)</h3><p>Mon-Fri, 11:45am-1:30 pm</p></div><h2>Train Stations")
+    got = CP.changes(CHECKS, CP.page_text(more))
+    assert got and got[0][0] == "*" and "3 UGo shuttles" in got[0][1], got
+    assert CP.changes({"routes": {"9": {"name": "X"}}}, "") == [("9", "X: no check phrase in data/posted_schedule.json")]
+
+
+@test
+def check_posted_cli_exit_codes_and_an_unreadable_page_is_no_alarm():
+    import contextlib
+    d = Path(tempfile.mkdtemp())
+    (d / "p.json").write_text(json.dumps(dict(CHECKS, source="https://example.invalid/x", checked="2026-12-08")), encoding="utf-8")
+    (d / "ok.html").write_text(PAGE, encoding="utf-8")
+    (d / "bad.html").write_text(PAGE.replace("every 10 min", "every 12 min"), encoding="utf-8")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert CP.main(["--posted", str(d / "p.json"), "--html", str(d / "ok.html")]) == 0
+        assert CP.main(["--posted", str(d / "p.json"), "--html", str(d / "bad.html")]) == 1
+        real = CP.fetch
+        CP.fetch = lambda url, timeout=30: (_ for _ in ()).throw(OSError("offline"))
+        try:
+            assert CP.main(["--posted", str(d / "p.json")]) == 0
+        finally:
+            CP.fetch = real
+    o = out.getvalue()
+    assert "still matches" in o and "changed since 2026-12-08" in o and "::warning title=Posted schedule not checked::" in o, o
 
 
 def main():
