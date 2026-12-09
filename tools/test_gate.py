@@ -161,6 +161,23 @@ def activity_tracks_buses_feed_health_and_round_trips_through_json():
 
 
 @test
+def the_gate_reads_passios_listed_hours_where_the_posted_schedule_differs():
+    """web/data follows the University's posted schedule since Dec 8, but the collector keeps Passio's timetable: a
+    day's `listed` (the 53rd: posted to 6:00 PM, Passio to 7:25 PM) and a break day's (the South Loop Shuttle, removed
+    for riders, Passio still 6:00 PM to 12:55 AM) are what the gate reads."""
+    svc = {"routes": {
+        "E": {"days": {"wed": {"spans": [["07:00", "18:00"]], "listed": [["07:00", "19:25"]]}}, "exceptions": []},
+        "S": {"days": {"sat": {"spans": [["18:00", "24:30"]], "listed": [["18:00", "24:55"]]}}, "exceptions": [
+            {"date": "2026-12-19", "type": "removed", "days": "sat", "hours": None, "listed": [["18:00", "24:55"]]},
+            {"date": "2026-12-26", "type": "removed", "days": "sat", "hours": None}]}}}
+    from datetime import date
+    assert G.day_spans(svc, date(2026, 12, 9)) == [("E", ct("2026-12-09 07:00"), ct("2026-12-09 19:25"))]
+    assert G.day_spans(svc, date(2026, 12, 12)) == [("S", ct("2026-12-12 18:00"), ct("2026-12-13 00:55"))]
+    assert G.day_spans(svc, date(2026, 12, 19)) == [("S", ct("2026-12-19 18:00"), ct("2026-12-20 00:55"))], "a posted-only break day"
+    assert G.day_spans(svc, date(2026, 12, 26)) == [], "a removal Passio has too"
+
+
+@test
 def the_real_schedule_loads_and_names_routes():
     svc = G.load_json(G.SERVICE)
     assert svc and svc.get("routes"), "web/data/service.json"
