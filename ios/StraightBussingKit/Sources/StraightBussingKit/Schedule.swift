@@ -658,12 +658,15 @@ extension Schedule {
     /// The times table's rows (owner 2026-11-09 "exactly what time of day the bus can be expected"; 2026-12-08 the posted
     /// schedule; web timesRows): departures by hour (`hourRows`), except inside a window with a posted pace but no set
     /// times, which is one row of its own instead (in time order). A departure on a window's end belongs to the window
-    /// after it (9:00 PM starts "every 30 min"), unless none follows.
+    /// after it (9:00 PM starts "every 30 min"), unless none follows; one before the first window or after the last (the
+    /// Red Line's 9:08 PM at its reference stop, posted to 9:00 PM) belongs to that first or last window.
     public static func timesRows(_ posted: Posted?, _ deps: [Int]) -> [TimesEntry] {
         let all = posted?.windows ?? []
         let un = all.indices.filter { !all[$0].set && all[$0].every != nil }
         func inside(_ m: Int) -> Int? {
-            un.first { i in
+            if let f = all.indices.first, m < all[f].from { return un.contains(f) ? f : nil }
+            if let l = all.indices.last, m > all[l].to { return un.contains(l) ? l : nil }
+            return un.first { i in
                 let w = all[i]
                 return m >= w.from && (m < w.to || (m == w.to && !all.indices.contains { $0 != i && all[$0].from == w.to }))
             }
