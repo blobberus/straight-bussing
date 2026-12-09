@@ -151,8 +151,12 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual([day.dayKey, day.hours.label], ["sat", "No service"]); XCTAssertFalse(day.yesterday)
         XCTAssertEqual(try XCTUnwrap(Schedule.serviceHoursAt(svc, "D", utc("2026-11-26T16:00:00Z"))).hours.exception, "removed")
         XCTAssertNil(Schedule.serviceHoursAt(svc, "zz", t))
-        XCTAssertEqual(RouteText.busesChart(svc, rid: "F", now: t)?.when, nil, "one bus all day: no chart")
-        XCTAssertEqual(RouteText.busesChart(S, rid: "N", now: utc("2026-10-08T07:00:00Z"))?.when, "Wednesday", "the service day's chart")
-        XCTAssertEqual(RouteText.busesChart(S, rid: "N", now: utc("2026-10-08T22:00:00Z"))?.when, "today")
+        // the bars come with the Schedule card, on its day (`RouteText.scheduleCard`)
+        func bars(_ s: ServiceData, _ rid: String, _ t: Double) -> String? {
+            RouteText.scheduleCard(s, rid: rid, now: t, tabId: nil, stops: [:]).flatMap { $0.bars.isEmpty ? nil : $0.barsWhen }
+        }
+        XCTAssertNil(bars(svc, "F", t), "one bus all day: no chart")
+        XCTAssertEqual(bars(S, "N", utc("2026-10-08T07:00:00Z")), "Wednesday", "the service day's chart")
+        XCTAssertEqual(bars(S, "N", utc("2026-10-08T22:00:00Z")), "today")
     }
 }

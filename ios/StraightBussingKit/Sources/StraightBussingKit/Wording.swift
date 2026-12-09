@@ -545,43 +545,65 @@ public enum RouteText {
         return out
     }
 
-    /// Scheduled buses by hour: the current service day's (after midnight a night route is still on yesterday's,
-    /// "Friday"), else the first day with service ("Mondays"). nil = nothing worth a chart.
-    /// The day is `Schedule.scheduleDay` (calendar changes applied), the same day as `headways`.
-    public static func busesChart(_ svc: ServiceData, rid: String, now: Double) -> (when: String, list: [Schedule.HourCount])? {
-        guard let day = Schedule.scheduleDay(svc, rid, now) else { return nil }
-        let list = Schedule.hourBuses(day.day)
+    /// Scheduled buses by hour for the Schedule card's day (web route.js renderBuses(v.day, v.when)): the same day the
+    /// card shows, named the same ("today", "Wednesday" after midnight, "weekdays"). nil = nothing worth a chart (no bus
+    /// counts, or one bus all day).
+    public static func busesChart(_ day: ServiceDay?, when: String) -> (when: String, list: [Schedule.HourCount])? {
+        let list = Schedule.hourBuses(day)
         guard let first = list.first else { return nil }
         let maxN = list.map(\.buses).max() ?? 0
         if maxN <= 1 && list.allSatisfy({ $0.buses == first.buses }) { return nil }
-        return (scheduleWhen(day), list)
+        return (when, list)
     }
 
-    /// The day name under the route page's bars and Schedule by hour: "today", "Wednesday" (after midnight a night route
-    /// is still on yesterday's service), "Mondays" (a weekday's regular timetable).
-    public static func scheduleWhen(_ d: Schedule.ScheduleDay) -> String {
-        d.today ? (d.yesterday ? Schedule.dayName[d.key] ?? d.key : "today") : (Schedule.dayName[d.key] ?? d.key) + "s"
-    }
-
-    /// The note under "Schedule by hour" (owner 2026-11-09: "a disclaimer that the bus schedules don't often follow this
-    /// schedule"; web route.js headwayNote).
-    public static func headwayNote(_ stopName: String?) -> String {
+    /// The note under the schedule (owner 2026-11-09: "a disclaimer that the bus schedules don't often follow this
+    /// schedule"; web route.js headwayNote): "Posted schedule, times at Harper Court. ..." with the University's posted
+    /// schedule, "Timetable only, ..." without.
+    public static func headwayNote(_ stopName: String?, posted: Bool = false) -> String {
         let at = (stopName ?? "").isEmpty ? "" : ", times at \(stopName!)"
-        return "Timetable only\(at). Buses often don't keep to this schedule, so go by the live times when buses are running."
+        return "\(posted ? "Posted schedule" : "Timetable only")\(at). Buses often don't keep to this schedule, so go by the live times when buses are running."
     }
 
-    /// The route page's "Schedule by hour" card for one day tab (web route.js renderHeadways): the title's day, the tabs,
-    /// the selected tab, its summary ranges (or "No service" with the next day with service), the disclaimer.
-    public struct HeadwayCard: Sendable {
-        public var when: String
-        public var tabs: [Schedule.DayTab]
-        public var tab: Schedule.DayTab
-        public var lines: [Schedule.HeadwayLine]
-        /// The tab has no service: "Next service Monday" ("" when no day has service); nil when it has.
-        public var noService: String?
-        public var disclaimer: String
-        /// The stop the times are for ("" when unknown).
-        public var stop: String
+    /// "2026-12-08" -> "Dec 8, 2026" (the posted schedule's check date); "" when it is not such a date.
+    public static func isoText(_ iso: String) -> String {
+        let p = iso.split(separator: "-", omittingEmptySubsequences: false)
+        guard p.count == 3, p[0].count == 4, p[1].count == 2, p[2].count == 2,
+              p.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
+              let m = Int(p[1]), let d = Int(p[2]), (1...12).contains(m) else { return "" }
+        return "\(Schedule.months[m - 1]) \(d), \(p[0])"
+    }
+
+    /// The posted schedule's own page, only when it is the University's (web route.js POSTED_PAGE,
+    /// ^https://safety-security\.uchicago\.edu/[\w\-./]*$): a link never comes from anywhere else.
+    public static func postedPage(_ s: String) -> URL? {
+        let head = "https://safety-security.uchicago.edu/".unicodeScalars
+        guard s.unicodeScalars.starts(with: head) else { return nil }
+        let ok = s.unicodeScalars.dropFirst(head.count).allSatisfy { c in
+            switch c {
+            case "a"..."z", "A"..."Z", "0"..."9", "_", "-", ".", "/": return true
+            default: return false
+            }
+        }
+        return ok ? URL(string: s) : nil
+    }
+
+    /// The Schedule section's last line (web route.js sourceFoot): where the hours and times come from. `linkText` inside
+    /// `text` links to `url` (the University's page only).
+    public struct SourceFoot: Hashable, Sendable {
+        public var text: String
+        /// "posted schedule" ("" without a posted schedule).
+        public var linkText: String
+        public var url: URL?
+    }
+
+    public static func sourceFoot(_ svc: ServiceData, posted: Schedule.Posted?) -> SourceFoot {
+        guard posted != nil else {
+            return SourceFoot(text: "Hours and bus counts come from the official published schedule. Live service may differ.", linkText: "", url: nil)
+        }
+        let when = isoText(svc.posted?.checked ?? "")
+        let text = "Hours and how often: the University's posted schedule" + (when.isEmpty ? "" : " (checked \(when))")
+            + ". Bus counts and exact times: Passio's timetable within those hours. Live service may differ."
+        return SourceFoot(text: text, linkText: "posted schedule", url: postedPage(svc.posted?.source ?? ""))
     }
 
     static let plural = ["Weekday": "weekdays", "Weekend": "weekends", "Every day": "every day"]
@@ -589,59 +611,171 @@ public enum RouteText {
     /// The section title's day for a tab: "today", "Wednesday" (after midnight, the evening's service), "weekends", "Saturdays".
     public static func tabWhen(_ tab: Schedule.DayTab, key: String) -> String {
         if tab.today { return tab.yesterday ? Schedule.dayName[key] ?? key : "today" }
+        return tabPlural(tab)
+    }
+
+    /// A tab's days as a plural: "weekdays", "weekends", "every day", "Saturdays", else its label ("Mon-Thu").
+    static func tabPlural(_ tab: Schedule.DayTab) -> String {
         if let p = plural[tab.label] { return p }
         return tab.keys.count == 1 ? (Schedule.dayName[tab.keys[0]] ?? tab.label) + "s" : tab.label
     }
 
-    /// "Schedule by hour" (owner 2026-11-09: "Every 30 minutes between x times", under the bus counts; follow-up: day tabs,
-    /// "Show all times") for the tab `tabId` (nil or unknown = today's). nil = no departures known (an older schedule file).
-    public static func headwayCard(_ svc: ServiceData, rid: String, now: Double, tabId: String?, stops: [String: Stop],
-                                   clock: (Int) -> String = { TimeFmt.clockOfDay($0) }) -> HeadwayCard? {
-        guard let t = Schedule.scheduleTabs(svc, rid, now) else { return nil }
-        let days = Schedule.routeService(svc, rid)?.days.values.map { $0 } ?? []
-        guard days.contains(where: { !Schedule.departures($0).isEmpty }) || t.tabs.contains(where: { !Schedule.departures($0.day).isEmpty }) else { return nil }
-        let tab = t.tabs.first { $0.id == tabId } ?? t.tabs.first { $0.id == t.selected } ?? t.tabs[0]
-        let segs = Schedule.hourlyHeadways(Schedule.departures(tab.day))
-        let at = Schedule.routeService(svc, rid)?.at.flatMap { stops[$0]?.name } ?? ""
-        let none: String? = segs.isEmpty ? (tab.next.map { "Next service " + (Schedule.dayName[$0] ?? $0) } ?? "") : nil
-        return HeadwayCard(when: tabWhen(tab, key: t.key), tabs: t.tabs, tab: tab, lines: segs.map { Schedule.headwayLine($0, clock: clock) },
-                           noService: none, disclaimer: headwayNote(at), stop: at)
+    /// Which day the route page's Schedule card shows (web route.js scheduleView).
+    public struct ScheduleView: Sendable {
+        /// Day tabs only for days that have service (all of them when none lists departures, an older service.json).
+        public var tabs: [Schedule.DayTab]
+        public var tab: Schedule.DayTab
+        /// The day the card and the bars show (a holiday with no service: the regular day's timetable).
+        public var day: ServiceDay?
+        /// "today", "Wednesday", "weekdays", "Saturdays".
+        public var when: String
+        /// "No service today. Next service Monday." when today has none and another tab is shown, else "".
+        public var off: String
     }
 
-    /// One row of the times table (web route.js timesTable).
+    /// The card's day (web route.js scheduleView): tabs only for days that have service, so a weekday route on a Saturday
+    /// shows its weekday schedule under "No service today. Next service Monday." (no empty "Weekend" tab; the week rows
+    /// already say "Sat-Sun No service"). A holiday with no service shows the regular day's schedule under the tab's note.
+    /// The rider's tab `tabId` wins while on the page (nil or unknown = today's).
+    public static func scheduleView(_ svc: ServiceData, rid: String, now: Double, tabId: String?) -> ScheduleView? {
+        guard let t = Schedule.scheduleTabs(svc, rid, now), let r = Schedule.routeService(svc, rid) else { return nil }
+        func regular(_ x: Schedule.DayTab) -> ServiceDay? { r.days[x.keys[0]] }
+        func runs(_ x: Schedule.DayTab) -> Bool { !Schedule.departures(x.day).isEmpty || !Schedule.departures(regular(x)).isEmpty }
+        let served = t.tabs.filter(runs), tabs = served.isEmpty ? t.tabs : served
+        let today = t.tabs.first { $0.id == t.selected }
+        let tab = tabs.first { $0.id == tabId } ?? tabs.first { $0.id == t.selected } ?? tabs[0]
+        let real = !Schedule.departures(tab.day).isEmpty || (served.isEmpty && tab.day != nil)   // no dep lists at all: today's hours
+        let when = tab.today && real ? tabWhen(tab, key: t.key) : tabPlural(tab)
+        var off = ""
+        if !served.isEmpty, let today, !runs(today), tab.id != today.id {
+            off = "No service today" + (today.next.map { ". Next service " + (Schedule.dayName[$0] ?? $0) } ?? "") + "."
+        }
+        return ScheduleView(tabs: tabs, tab: tab, day: real ? tab.day : regular(tab), when: when, off: off)
+    }
+
+    /// The route page's Schedule card (owner 2026-12-08: "the bus schedules especially 53st are laid out in a confusing
+    /// way. They are also not following the posted proper schedule on the UChicago bus schedule."; web route.js
+    /// renderPlan): the week's hours, then (when the day lists departures) day tabs, "How often, today" with one row per
+    /// range, time range first, the last bus and where it leaves, Show all times, the disclaimer; then the bars for the
+    /// same day.
+    public struct ScheduleCard: Sendable {
+        /// "Mon-Fri" "7:00 AM to 6:00 PM", "Sat-Sun" "No service".
+        public var week: [Schedule.WeekRow]
+        /// The card's day; nil = no day tabs (no schedule data).
+        public var view: ScheduleView?
+        /// How often and the times; nil when the day lists no departures (an older service.json): the week rows alone.
+        public var plan: Plan?
+        /// "Scheduled buses by hour, <barsWhen>" for the card's day; empty = no chart.
+        public var bars: [Schedule.HourCount]
+        public var barsWhen: String
+
+        public struct Plan: Sendable {
+            /// "How often, today" / "How often, weekdays" / "How often, Wednesday" (after midnight).
+            public var title: String
+            /// "No service today. Next service Monday.", else the tab's note ("Holiday schedule today: no service"), else "".
+            public var dayNote: String
+            /// One row per range, the time range first (`HeadwayLine.when`) then how often (`text`).
+            public var lines: [Schedule.HeadwayLine]
+            /// "Last bus 6:00 PM from Harper Court (NE Corner)"; "" without a posted final departure.
+            public var last: String
+            /// Show all times is offered: the day has set times to list (not on the Red Line or the Downtown Campus Connector).
+            public var showTimes: Bool
+            /// The tab the times table marks (today's Now and Next only when today lists its own departures).
+            public var timesTab: Schedule.DayTab
+            public var deps: [Int]
+            /// The posted schedule that applies to the tab's days (nil: the timetable alone).
+            public var posted: Schedule.Posted?
+            public var disclaimer: String
+            /// The stop the times are for ("" when unknown).
+            public var stop: String
+        }
+    }
+
+    /// The Schedule card for the tab `tabId` (nil or unknown = today's). nil = no schedule data for the route.
+    public static func scheduleCard(_ svc: ServiceData, rid: String, now: Double, tabId: String?, stops: [String: Stop],
+                                    clock: (Int) -> String = { TimeFmt.clockOfDay($0) }) -> ScheduleCard? {
+        guard let rs = Schedule.routeService(svc, rid) else { return nil }
+        let v = scheduleView(svc, rid: rid, now: now, tabId: tabId)
+        let chart = v.flatMap { x in busesChart(x.day, when: x.when) }
+        var card = ScheduleCard(week: Schedule.weekSummary(svc, rid), view: v, plan: nil, bars: chart?.list ?? [], barsWhen: chart?.when ?? "")
+        guard let v else { return card }
+        let deps = Schedule.departures(v.day)
+        guard !deps.isEmpty else { return card }   // no departures known (an older service.json): the hours alone
+        let posted = Schedule.postedOf(svc, rid)
+        let use = posted.flatMap { p in p.days.isEmpty || v.tab.keys.contains(where: p.days.contains) ? p : nil }
+        let at = (use?.from).flatMap { $0.isEmpty ? nil : $0 } ?? rs.at ?? ""
+        let name = at.isEmpty ? "" : stops[at]?.name ?? ""
+        let last = use?.last.map { "Last bus " + clock($0) + (name.isEmpty ? "" : " from \(name)") } ?? ""
+        var tt = v.tab
+        if !(v.tab.today && !Schedule.departures(v.tab.day).isEmpty) { tt.today = false }   // a holiday: no Now on the regular day
+        card.plan = ScheduleCard.Plan(title: "How often, \(v.when)", dayNote: v.off.isEmpty ? v.tab.note : v.off,
+                                      lines: Schedule.scheduleRows(use, deps).map { Schedule.headwayLine($0, clock: clock) },
+                                      last: last, showTimes: Schedule.timesRows(use, deps).contains { $0.hourRow != nil },
+                                      timesTab: tt, deps: deps, posted: use, disclaimer: headwayNote(name, posted: use != nil), stop: name)
+        return card
+    }
+
+    /// One row of the times table (web route.js timesTable): an hour of departures, or a window the University posts no
+    /// set times for (`untimed`).
     public struct TimesRow: Hashable, Sendable {
         public var h: Int
-        /// "7 AM", or "07" on a 24 hour clock.
+        /// "7 AM", or "07" on a 24 hour clock; a window without set times: its span ("4:00 to 9:00 PM").
         public var hour: String
-        /// ":00", ":30"
+        /// ":00", ":30" (none for a window without set times)
         public var minutes: [String]
         /// Index in `minutes` of the next bus (today's tab only).
         public var next: Int?
-        /// The current hour (today's tab only).
+        /// The current hour, or now is inside the window (today's tab only).
         public var now: Bool
-        /// What VoiceOver reads: "10 AM, now. 10:00 AM, 10:15 AM, next, 10:30 AM".
+        /// What VoiceOver reads: "10 AM, now. 10:00 AM, 10:15 AM, next, 10:30 AM"; "4:00 to 9:00 PM, now. Every 15 to 30
+        /// minutes, no set times".
         public var say: String
+        /// "Every 15 to 30 min, no set times" for a window without set times, else nil.
+        public var untimed: String? = nil
+        /// Unique within a table ("h7", "w960").
+        public var id: String = ""
     }
 
-    /// The expanded times table for a tab: one row per hour, the hour then its departures as minutes; on today's tab the
-    /// current hour ("Now") and the next bus ("Next"), with the line above the table ("Next scheduled bus 6:30 PM" or "No
-    /// more scheduled buses today."; "" on other tabs).
-    public static func timesTable(_ tab: Schedule.DayTab, now: Double, h24: Bool,
+    /// What VoiceOver reads for a window without set times: "Every 15 to 30 minutes, no set times".
+    static func untimedSay(_ w: Schedule.PostedWindow) -> String {
+        let e = w.every ?? 0
+        return (w.max.map { "Every \(e) to \($0) minutes" } ?? "About every \(e) minute\(e == 1 ? "" : "s")") + ", no set times"
+    }
+
+    /// The expanded times table for a tab (`deps`: the card's departures, default the tab's own): one row per hour, the
+    /// hour then its departures as minutes, a window with a posted pace but no set times as ONE row of its own ("4:00 to
+    /// 9:00 PM" "Every 15 to 30 min, no set times"; `Schedule.timesRows`), never Passio's minutes. On today's tab the
+    /// current hour ("Now") and the next bus ("Next"), with the line above the table: "Now: Every 15 to 30 min, no set
+    /// times" inside such a window, else "Next scheduled bus 9:30 PM" or "No more scheduled buses today."; "" on other tabs.
+    public static func timesTable(_ tab: Schedule.DayTab, deps: [Int]? = nil, posted: Schedule.Posted? = nil, now: Double, h24: Bool,
                                   clock: (Int) -> String = { TimeFmt.clockOfDay($0) }) -> (line: String, rows: [TimesRow]) {
-        let deps = Schedule.departures(tab.day)
-        var cur = -1, next: Int? = nil, line = ""
+        let deps = deps ?? Schedule.departures(tab.day)
+        let entries = Schedule.timesRows(posted, deps)
+        let listed = entries.compactMap(\.hourRow).flatMap(\.times)
+        var cur = -1, next: Int? = nil, nm = -1, line = ""
         if tab.today {
-            let nm = Schedule.nowMinute(deps, localMin: Schedule.localParts(now).min, yesterday: tab.yesterday, allDay: Schedule.allDay(tab.day))
+            nm = Schedule.nowMinute(deps, localMin: Schedule.localParts(now).min, yesterday: tab.yesterday, allDay: Schedule.allDay(tab.day))
             cur = nm / 60
-            next = Schedule.nextDeparture(deps, now: nm)
-            line = next.map { "Next scheduled bus " + clock($0) } ?? "No more scheduled buses today."
+            next = Schedule.nextDeparture(listed, now: nm)
+            if let w = entries.compactMap(\.noteWindow).first(where: { nm >= $0.from && nm < $0.to }) {
+                line = "Now: " + Schedule.untimedText(w)
+            } else {
+                line = next.map { "Next scheduled bus " + clock($0) } ?? "No more scheduled buses today."
+            }
         }
-        let rows = Schedule.hourRows(deps).map { r -> TimesRow in
-            let isNow = r.h == cur
-            let say = Schedule.hourLabel(r.h) + (isNow ? ", now" : "") + ". " + r.times.map { clock($0) + ($0 == next ? ", next" : "") }.joined(separator: ", ")
-            return TimesRow(h: r.h, hour: h24 ? String(format: "%02d", r.h % 24) : Schedule.hourLabel(r.h),
-                            minutes: r.times.map { String(format: ":%02d", $0 % 60) }, next: r.times.firstIndex { $0 == next },
-                            now: isNow, say: say)
+        let rows = entries.map { e -> TimesRow in
+            switch e {
+            case .note(let w):
+                let isNow = nm >= w.from && nm < w.to, span = Schedule.clockPair(w.from, w.to, clock, " to ")
+                return TimesRow(h: w.from / 60, hour: span, minutes: [], next: nil, now: isNow,
+                                say: span + (isNow ? ", now" : "") + ". " + untimedSay(w), untimed: Schedule.untimedText(w), id: "w\(w.from)")
+            case .hour(let r):
+                let isNow = r.h == cur
+                let say = Schedule.hourLabel(r.h) + (isNow ? ", now" : "") + ". " + r.times.map { clock($0) + ($0 == next ? ", next" : "") }.joined(separator: ", ")
+                return TimesRow(h: r.h, hour: h24 ? String(format: "%02d", r.h % 24) : Schedule.hourLabel(r.h),
+                                minutes: r.times.map { String(format: ":%02d", $0 % 60) }, next: r.times.firstIndex { $0 == next },
+                                now: isNow, say: say, id: "h\(r.h)")
+            }
         }
         return (line, rows)
     }
@@ -668,5 +802,34 @@ extension Custom {
         var n = s.customRoutes.count + 1
         while used.contains("My route \(n)") { n += 1 }
         return "My route \(n)"
+    }
+}
+
+// The route page's previous card (until the App's RouteDetailView moves to `scheduleCard` in the next commit).
+extension RouteText {
+    public static func busesChart(_ svc: ServiceData, rid: String, now: Double) -> (when: String, list: [Schedule.HourCount])? {
+        guard let day = Schedule.scheduleDay(svc, rid, now) else { return nil }
+        return busesChart(day.day, when: day.today ? (day.yesterday ? Schedule.dayName[day.key] ?? day.key : "today") : (Schedule.dayName[day.key] ?? day.key) + "s")
+    }
+    public struct HeadwayCard: Sendable {
+        public var when: String
+        public var tabs: [Schedule.DayTab]
+        public var tab: Schedule.DayTab
+        public var lines: [Schedule.HeadwayLine]
+        public var noService: String?
+        public var disclaimer: String
+        public var stop: String
+    }
+    public static func headwayCard(_ svc: ServiceData, rid: String, now: Double, tabId: String?, stops: [String: Stop],
+                                   clock: (Int) -> String = { TimeFmt.clockOfDay($0) }) -> HeadwayCard? {
+        guard let t = Schedule.scheduleTabs(svc, rid, now) else { return nil }
+        let days = Schedule.routeService(svc, rid)?.days.values.map { $0 } ?? []
+        guard days.contains(where: { !Schedule.departures($0).isEmpty }) || t.tabs.contains(where: { !Schedule.departures($0.day).isEmpty }) else { return nil }
+        let tab = t.tabs.first { $0.id == tabId } ?? t.tabs.first { $0.id == t.selected } ?? t.tabs[0]
+        let segs = Schedule.hourlyHeadways(Schedule.departures(tab.day))
+        let at = Schedule.routeService(svc, rid)?.at.flatMap { stops[$0]?.name } ?? ""
+        let none: String? = segs.isEmpty ? (tab.next.map { "Next service " + (Schedule.dayName[$0] ?? $0) } ?? "") : nil
+        return HeadwayCard(when: tabWhen(tab, key: t.key), tabs: t.tabs, tab: tab, lines: segs.map { Schedule.headwayLine($0, clock: clock) },
+                           noService: none, disclaimer: headwayNote(at), stop: at)
     }
 }

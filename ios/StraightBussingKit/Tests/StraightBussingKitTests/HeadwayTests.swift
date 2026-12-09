@@ -161,25 +161,125 @@ final class HeadwayTests: XCTestCase {
         XCTAssertNil(Schedule.scheduleDay(ServiceData(routes: ["E": RouteService(days: [:])]), "E", 0))
     }
 
-    func testRouteTextHeadwayCardForTheRoutePage() throws {
-        let stops = ["S2": Stop(id: "S2", name: "Library", lat: 41.792, lon: -87.6)]
-        let h = try XCTUnwrap(RouteText.headwayCard(Self.S, rid: "R1", now: utc("2026-10-14T15:00:00Z"), tabId: nil, stops: stops, clock: Schedule.clockMin))
-        XCTAssertEqual(h.when, "today")
-        XCTAssertEqual(h.tabs.map(\.label), ["Weekday", "Weekend"])
-        XCTAssertEqual(h.lines.map(\.say), ["Every 30 minutes, 7:00 to 8:00 AM", "Every 15 minutes, 8:00 to 10:30 AM", "Every 30 minutes, 10:30 AM to 6:00 PM", "1 trip, 7:00 PM"])
-        XCTAssertNil(h.noService)
+    // ---- The Schedule card (owner 2026-11-09; 2026-12-08: "laid out in a confusing way ... not following the posted
+    // proper schedule"; web/tests/route-hourly.js, the same cases): the week's hours, "How often" (time range first), the
+    // last bus, all times, then the bars for the same day.
+
+    static let weekdays = ["mon", "tue", "wed", "thu", "fri"]
+    static let library = ["S2": Stop(id: "S2", name: "Library", lat: 41.792, lon: -87.6)]
+    func card(_ svc: ServiceData, _ rid: String, _ t: Double, tab: String? = nil) throws -> RouteText.ScheduleCard {
+        try XCTUnwrap(RouteText.scheduleCard(svc, rid: rid, now: t, tabId: tab, stops: Self.library, clock: Schedule.clockMin))
+    }
+
+    func testTheScheduleCardListsTheWeekThenHowOftenTimeRangeFirstThenTheBars() throws {
+        let c = try card(Self.S, "R1", utc("2026-10-14T15:00:00Z"))   // Wed 10 AM
+        XCTAssertEqual(c.week.map(\.days), ["Mon-Fri", "Sat-Sun"]); XCTAssertEqual(c.week.last?.label, "No service")
+        let h = try XCTUnwrap(c.plan)
+        XCTAssertEqual(h.title, "How often, today")
+        XCTAssertEqual(c.view?.tabs.map(\.label), ["Weekday"], "a weekday route: one tab, so no day tabs (the week rows say Sat-Sun No service)")
+        XCTAssertEqual(h.lines.map { "\($0.when) | \($0.text)" },
+                       ["7:00 to 8:00 AM | Every 30 min", "8:00 to 10:30 AM | Every 15 min", "10:30 AM to 6:00 PM | Every 30 min", "7:00 PM | 1 trip"])
+        XCTAssertEqual(h.lines.map(\.say), ["Every 30 minutes, 7:00 to 8:00 AM", "Every 15 minutes, 8:00 to 10:30 AM", "Every 30 minutes, 10:30 AM to 6:00 PM", "1 trip, 7:00 PM"],
+                       "one natural sentence per row")
+        XCTAssertEqual([h.dayNote, h.last], ["", ""], "no posted final departure")
+        XCTAssertTrue(h.showTimes)
         XCTAssertEqual(h.disclaimer, "Timetable only, times at Library. Buses often don't keep to this schedule, so go by the live times when buses are running.")
+        XCTAssertEqual(c.barsWhen, "today"); XCTAssertFalse(c.bars.isEmpty)
         XCTAssertEqual(RouteText.headwayNote(nil), "Timetable only. Buses often don't keep to this schedule, so go by the live times when buses are running.")
-        let we = try XCTUnwrap(RouteText.headwayCard(Self.S, rid: "R1", now: utc("2026-10-14T15:00:00Z"), tabId: "sat-sun", stops: stops))
-        XCTAssertEqual([we.when, we.noService ?? "-"], ["weekends", "Next service Monday"])
-        let hol = try XCTUnwrap(RouteText.headwayCard(Self.S, rid: "D", now: utc("2026-11-26T16:00:00Z"), tabId: nil, stops: stops))
-        XCTAssertEqual([hol.when, hol.tab.note, hol.noService ?? "-"], ["today", "Holiday schedule today: no service", "Next service Friday"])
-        XCTAssertEqual(RouteText.headwayCard(Self.S, rid: "N", now: utc("2026-10-08T07:00:00Z"), tabId: nil, stops: stops)?.when, "Wednesday")
-        XCTAssertEqual(RouteText.busesChart(Self.S, rid: "D", now: utc("2026-11-26T16:00:00Z"))?.when, "Thursdays", "the bars: the weekday's regular timetable")
+        XCTAssertEqual(try card(Self.S, "D", utc("2026-10-14T15:00:00Z")).plan?.disclaimer,
+                       "Timetable only. Buses often don't keep to this schedule, so go by the live times when buses are running.", "no reference stop: no stop name")
+        XCTAssertNil(RouteText.scheduleCard(Self.S, rid: "zz", now: 0, tabId: nil, stops: [:]))
+        XCTAssertFalse((h.lines.map(\.when) + [h.disclaimer]).joined().contains { "\u{2013}\u{2014}".contains($0) }, "no dash characters")
+    }
+
+    func testTheScheduleCardWithoutBarsAndWithoutDepartures() throws {
+        var one = Self.S
+        for k in Self.weekdays {
+            guard var d = one.routes["R1"]?.days[k] else { continue }
+            d.buses = d.buses?.map { $0 > 0 ? 1 : 0 }
+            one.routes["R1"]?.days[k] = d
+        }
+        let c = try card(one, "R1", utc("2026-10-14T15:00:00Z"))
+        XCTAssertTrue(c.bars.isEmpty, "one bus all day: no bars worth drawing"); XCTAssertEqual(c.plan?.title, "How often, today", "the list still shows")
         var old = Self.S
-        for k in ["mon", "tue", "wed", "thu", "fri"] { old.routes["R1"]?.days[k]?.dep = nil }   // a schedule file from before dep
-        XCTAssertNil(RouteText.headwayCard(old, rid: "R1", now: utc("2026-10-14T15:00:00Z"), tabId: nil, stops: stops))
-        XCTAssertNotNil(RouteText.busesChart(old, rid: "R1", now: utc("2026-10-14T15:00:00Z")), "the bars still show")
+        for k in Self.weekdays { old.routes["R1"]?.days[k]?.dep = nil }   // a schedule file from before dep
+        let o = try card(old, "R1", utc("2026-10-14T15:00:00Z"))
+        XCTAssertNil(o.plan, "no empty how-often list"); XCTAssertFalse(o.week.isEmpty, "the week rows stay"); XCTAssertEqual(o.barsWhen, "today", "the bars stay")
+    }
+
+    func testTheCardAndTheBarsFollowCalendarChangesAndTheServiceDayTheSameDay() throws {
+        let extra = try card(Self.S, "D", utc("2026-10-10T15:00:00Z"))   // the extra Saturday, every 20 min
+        XCTAssertEqual([extra.plan?.title, extra.plan?.dayNote], ["How often, today", "Extra service today"])
+        XCTAssertEqual(extra.plan?.lines.map(\.say), ["Every 20 minutes, 10:00 AM to 2:00 PM"])
+        XCTAssertTrue(extra.bars.isEmpty, "no bus counts for that day: no bars (never the regular Saturday's or Monday's)")
+        let hol = try card(Self.S, "D", utc("2026-11-26T16:00:00Z"))      // Thanksgiving off
+        XCTAssertEqual([hol.plan?.title, hol.barsWhen], ["How often, weekdays", "weekdays"], "the weekday's regular timetable, named, the card and the bars alike")
+        XCTAssertEqual(hol.plan?.dayNote, "Holiday schedule today: no service", "said above the regular schedule")
+        let lines = try XCTUnwrap(hol.plan?.lines)
+        XCTAssertFalse(lines.isEmpty); XCTAssertFalse(lines.contains { $0.text == "No service" })
+        XCTAssertEqual(hol.plan?.timesTab.today, false, "no Now on the regular day")
+        let night = try card(Self.S, "N", utc("2026-10-08T07:00:00Z"))    // Thu 2 AM = Wednesday's night service
+        XCTAssertEqual(night.plan?.title, "How often, Wednesday", "after midnight: yesterday's service day by name")
+        XCTAssertEqual(night.plan?.lines.map(\.say), ["Every 15 minutes, 4:00 to 11:00 PM", "Every 30 minutes, 11:00 PM to 4:00 AM"])
+        let sun = try card(Self.S, "R1", utc("2026-10-11T15:00:00Z"))      // a weekday route on Sunday
+        XCTAssertEqual([sun.plan?.title, sun.barsWhen], ["How often, weekdays", "weekdays"], "the weekday schedule, card and bars")
+        XCTAssertEqual(sun.plan?.dayNote, "No service today. Next service Monday.", "said once above it")
+        XCTAssertEqual(sun.view?.tabs.count, 1, "no empty weekend tab")
+    }
+
+    func testTheCardHasTabsOnlyForDaysWithServiceAndTheBarsFollowTheTab() throws {
+        var svc = Self.S
+        var sat = svc.routes["R1"]!.days["mon"]!
+        sat.dep = [600, 60, 60, 60]                                        // Saturdays 10 AM to 1 PM, hourly
+        svc.routes["R1"]?.days["sat"] = sat
+        let wed1005 = utc("2026-10-14T15:05:00Z")
+        let c = try card(svc, "R1", wed1005, tab: "sat")
+        XCTAssertEqual(c.view?.tabs.map(\.label), ["Weekday", "Saturday"], "no Sunday tab: no service then (the week rows say so)")
+        XCTAssertEqual([c.view?.tab.id, c.plan?.title, c.barsWhen], ["sat", "How often, Saturdays", "Saturdays"], "the bars follow the tab")
+        let p = try XCTUnwrap(c.plan)
+        let t = RouteText.timesTable(p.timesTab, deps: p.deps, posted: p.posted, now: wed1005, h24: false, clock: Schedule.clockMin)
+        XCTAssertEqual(t.line, ""); XCTAssertTrue(t.rows.allSatisfy { !$0.now && $0.next == nil }, "no Now / Next on another day")
+        XCTAssertEqual(t.rows.map(\.hour), ["10 AM", "11 AM", "12 PM", "1 PM"])
+        XCTAssertEqual(try card(svc, "R1", wed1005, tab: "sun").view?.tab.id, "mon-fri", "an unknown or empty tab falls back to today's")
+        let we = try card(Self.S, "R1", wed1005, tab: "sat-sun")
+        XCTAssertEqual([we.plan?.title, "\(we.view?.tabs.count ?? -1)"], ["How often, today", "1"], "weekend without service: no tabs at all, today's weekday schedule")
+    }
+
+    func testTheScheduleCardOnRealDataThePostedSchedule() throws {
+        let S = TS.real.data, wed10 = utc("2026-10-14T15:00:00Z"), wed9pm = utc("2026-10-15T02:00:00Z")
+        let words = #"^(About every|Every) \d+ min$|^Every \d+ to \d+ min$|^\d trips?$|^No service$"#
+        var shown = 0
+        for rid in S.service.routes.keys.sorted() {
+            guard let p = RouteText.scheduleCard(S.service, rid: rid, now: wed10, tabId: nil, stops: S.stops, clock: Schedule.clockMin)?.plan else { continue }
+            shown += 1
+            XCTAssertFalse(p.lines.isEmpty, rid)
+            for l in p.lines {
+                XCTAssertNotNil(l.text.range(of: words, options: .regularExpression), "\(rid) \(l.text)")
+                XCTAssertTrue(l.when.contains(":"), "\(rid) \(l.when)")
+            }
+            let r = S.service.routes[rid]
+            if let at = r?.posted?.from.flatMap({ $0.isEmpty ? nil : $0 }) ?? r?.at, let name = S.stops[at]?.name {
+                XCTAssertTrue(p.disclaimer.contains("times at \(name)."), "\(rid) names its stop: \(p.disclaimer)")
+            }
+            if r?.posted != nil { XCTAssertTrue(p.disclaimer.hasPrefix("Posted schedule"), "\(rid) says the posted schedule") }
+        }
+        XCTAssertGreaterThan(shown, 0, "some routes show how often")
+        // the 53rd Street Express (owner 2026-12-08): the posted hours and paces, no 7 PM trip, the last bus and its stop
+        let x = try XCTUnwrap(RouteText.scheduleCard(S.service, rid: "4346", now: wed10, tabId: nil, stops: S.stops, clock: Schedule.clockMin))
+        XCTAssertEqual(x.week.map { $0.days + " " + $0.label }, ["Mon-Fri 7:00 AM to 6:00 PM", "Sat-Sun No service"])
+        XCTAssertEqual(x.plan?.lines.map { "\($0.when) | \($0.text)" }, ["7:00 to 8:00 AM | Every 30 min", "8:00 to 10:30 AM | Every 15 min", "10:30 AM to 6:00 PM | Every 30 min"])
+        XCTAssertEqual(x.plan?.last, "Last bus 6:00 PM from Harper Court (NE Corner)")
+        XCTAssertEqual(x.view?.tabs.count, 1, "weekdays only: no day tabs")
+        XCTAssertEqual(RouteText.sourceFoot(S.service, posted: Schedule.postedOf(S.service, "4346")).url?.host, "safety-security.uchicago.edu")
+        // North on a Wednesday at 9 PM: 4 to 9 PM has no set times, so the table lists none for it
+        let n = try XCTUnwrap(RouteText.scheduleCard(S.service, rid: "1075", now: wed9pm, tabId: nil, stops: S.stops, clock: Schedule.clockMin)?.plan)
+        XCTAssertEqual(n.lines.map { "\($0.when) | \($0.text)" }, ["4:00 to 9:00 PM | Every 15 to 30 min", "9:00 PM to 12:00 AM | Every 30 min"])
+        let t = RouteText.timesTable(n.timesTab, deps: n.deps, posted: n.posted, now: wed9pm, h24: false, clock: Schedule.clockMin)
+        XCTAssertNotNil(t.rows.first?.untimed, "4 to 9 PM: one row, no set times posted"); XCTAssertEqual(t.rows.first?.minutes, [], "never Passio's minutes")
+        XCTAssertEqual(t.rows.filter { $0.untimed == nil }.map(\.hour), ["9 PM", "10 PM", "11 PM"])
+        XCTAssertEqual(t.rows.first { $0.untimed == nil }?.minutes, [":00", ":30"], "9 PM: on the hour and half-past")
+        // the Downtown Campus Connector posts no set times at all ("approximately every 25 minutes"): nothing to list
+        XCTAssertEqual(RouteText.scheduleCard(S.service, rid: "5704", now: wed10, tabId: nil, stops: S.stops)?.plan?.showTimes, false)
     }
 
     // ---- All times by hour (owner 2026-11-09: "expandable ... highlight the current time ... weekday and weekend";

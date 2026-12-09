@@ -107,4 +107,69 @@ final class PostedScheduleTests: XCTestCase {
         XCTAssertEqual(Schedule.timesRows(red, [390, 400, 1260]).map { $0.noteWindow != nil }, [true], "the last departure at the end of the only window stays inside it")
         XCTAssertEqual(Schedule.timesRows(nil, [420, 450]).map { $0.hourRow?.h }, [7], "no posted schedule: every departure by hour (hourRows)")
     }
+
+    /// The app's table for those rows (web route.js timesTable): the window is one row, "Now: ..." inside it.
+    func testRouteTextTimesTableShowsTheUntimedWindowAsOneRowAndSaysNowInsideIt() throws {
+        let p = Schedule.postedOf(svc(Self.north), "N")
+        var tab = Schedule.DayTab(id: "mon-sun", label: "Every day", keys: Schedule.dayKeys,
+                                  day: ServiceDay(first: "16:00", last: "24:00", spans: [["16:00", "24:00"]]),
+                                  today: true, yesterday: false, note: "", next: nil)
+        let six = RouteText.timesTable(tab, deps: Self.nightDeps, posted: p, now: TS.utc("2026-10-12T23:00:00Z"), h24: false, clock: Schedule.clockMin)   // Mon 6 PM
+        XCTAssertEqual(six.line, "Now: Every 15 to 30 min, no set times")
+        XCTAssertEqual(six.rows.map(\.hour), ["4:00 to 9:00 PM", "9 PM", "10 PM", "11 PM"])
+        XCTAssertEqual([six.rows[0].untimed, six.rows[1].untimed], ["Every 15 to 30 min, no set times", nil])
+        XCTAssertEqual(six.rows[0].minutes, [], "never Passio's minutes"); XCTAssertTrue(six.rows[0].now)
+        XCTAssertEqual(six.rows[0].say, "4:00 to 9:00 PM, now. Every 15 to 30 minutes, no set times")
+        XCTAssertEqual(six.rows[1].minutes, [":00", ":30"])
+        XCTAssertEqual(Set(six.rows.map(\.id)).count, 4, "unique row ids")
+        let late = RouteText.timesTable(tab, deps: Self.nightDeps, posted: p, now: TS.utc("2026-10-13T02:15:00Z"), h24: false, clock: Schedule.clockMin)   // 9:15 PM
+        XCTAssertEqual(late.line, "Next scheduled bus 9:30 PM")
+        XCTAssertEqual(late.rows.first { $0.now }?.hour, "9 PM"); XCTAssertFalse(late.rows[0].now); XCTAssertEqual(late.rows[1].next, 1)
+        tab.today = false
+        let other = RouteText.timesTable(tab, deps: Self.nightDeps, posted: p, now: TS.utc("2026-10-12T23:00:00Z"), h24: false, clock: Schedule.clockMin)
+        XCTAssertEqual(other.line, ""); XCTAssertTrue(other.rows.allSatisfy { !$0.now && $0.next == nil }, "no marks on another day")
+    }
+
+    func testTheSourceLineAndTheDisclaimerSayWhereTheScheduleComesFromOnlyTheUniversitysPageIsLinked() {
+        let p = Schedule.postedOf(svc(Self.north), "N")
+        let page = "https://safety-security.uchicago.edu/en/transportation/shuttle-services"
+        let good = RouteText.sourceFoot(ServiceData(posted: .init(source: page, checked: "2026-12-08")), posted: p)
+        XCTAssertEqual(good.url?.absoluteString, page)
+        XCTAssertEqual(good.linkText, "posted schedule"); XCTAssertTrue(good.text.contains(good.linkText))
+        XCTAssertEqual(good.text, "Hours and how often: the University's posted schedule (checked Dec 8, 2026). Bus counts and exact times: Passio's timetable within those hours. Live service may differ.")
+        XCTAssertTrue(good.text.hasPrefix("Hours and how often: the University's ") && good.text.contains("Passio's timetable"))
+        let bad = RouteText.sourceFoot(ServiceData(posted: .init(source: "https://evil.example/x", checked: "soon")), posted: p)
+        XCTAssertNil(bad.url); XCTAssertFalse(bad.text.contains("checked"), "any other address: no link; a bad date: none shown")
+        XCTAssertNil(RouteText.sourceFoot(ServiceData(posted: .init(source: "https://safety-security.uchicago.edu/\"><img>", checked: "")), posted: p).url,
+                     "no markup through the address")
+        for s in ["https://safety-security.uchicago.edu.evil.example/x", "http://safety-security.uchicago.edu/x",
+                  "https://safety-security.uchicago.edu/x\n", "https://safety-security.uchicago.edu/x?y=1", "https://safety-security.uchicago.edu/\u{00E9}"] {
+            XCTAssertNil(RouteText.postedPage(s), s)
+        }
+        XCTAssertEqual(RouteText.sourceFoot(ServiceData(), posted: nil).text, "Hours and bus counts come from the official published schedule. Live service may differ.")
+        XCTAssertNil(RouteText.sourceFoot(ServiceData(), posted: nil).url)
+        XCTAssertEqual(RouteText.headwayNote("Harper Court", posted: true),
+                       "Posted schedule, times at Harper Court. Buses often don't keep to this schedule, so go by the live times when buses are running.")
+        XCTAssertEqual([RouteText.isoText("2026-12-08"), RouteText.isoText("2026-13-08"), RouteText.isoText("soon"), RouteText.isoText("2026-1-8")], ["Dec 8, 2026", "", "", ""])
+        XCTAssertFalse((good.text + bad.text).contains { "\u{2013}\u{2014}".contains($0) }, "no dash characters")
+    }
+
+    func testRealServiceJsonCarriesThePostedSchedule() throws {
+        let svc = TS.real.data.service
+        let src = try XCTUnwrap(svc.posted)
+        XCTAssertNotNil(RouteText.postedPage(src.source), src.source)
+        XCTAssertFalse(RouteText.isoText(src.checked).isEmpty, src.checked)
+        let x = try XCTUnwrap(Schedule.postedOf(svc, "4346"))   // 53rd Street Express
+        XCTAssertEqual(x.days, ["mon", "tue", "wed", "thu", "fri"])
+        XCTAssertEqual(x.windows.map { [$0.from, $0.to, $0.every ?? 0, $0.set ? 1 : 0] }, [[420, 480, 30, 1], [480, 630, 15, 1], [630, 1080, 30, 1]])
+        XCTAssertEqual(x.last, 1080)
+        XCTAssertEqual(TS.real.data.stops[x.from]?.name, "Harper Court (NE Corner)")
+        var n = 0
+        for rid in svc.routes.keys.sorted() where svc.routes[rid]?.posted != nil {
+            XCTAssertNotNil(Schedule.postedOf(svc, rid), rid)
+            n += 1
+        }
+        XCTAssertGreaterThan(n, 10, "most routes carry the posted schedule")
+        XCTAssertEqual(StaticValidator.problems(TS.real), [], "the files still validate")
+    }
 }
