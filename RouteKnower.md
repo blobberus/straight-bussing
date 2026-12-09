@@ -250,6 +250,10 @@ Effort: S = hours, M = a day or two, L = a week. "Data" is the tier from §4 nee
 | M13 | **Fleet congestion index** (`fl_idx`): today's observed/scheduled ratio over the last 30 min, all routes, as a multiplier or feature | Q1, Q3 | T1 | feature built (context join) | S |
 | M14 | **Weather multipliers** on run time and dwell by weather class (prior from E15: light rain x1.02, heavy rain x1.04, snow x1.04), re-estimated with shrinkage toward the prior | Q1, Q2 | T2 (>= 10 wet days) | prior done | S |
 
+M0 and every timetable column the experiments score (the forecast tables, the daily summary, E35's standings) stay
+Passio's raw timetable (`build_gtfs.py` without `--posted`), not the posted schedule the app's service.json and
+timetable.json follow since 2026-12-08 (`docs/POSTED-SCHEDULE.md`), so scores before and after that day are unchanged.
+
 Notes and priors (**hypotheses, to be tested, not results**):
 - M10 is a plausible ship candidate: Passio sees live positions, we see history; blends often beat both.
 - M5 and M13 should matter more than weather: E15 shows weather moves arterial speed only ~2-4.5 %.

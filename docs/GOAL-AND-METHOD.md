@@ -199,7 +199,9 @@ What this says:
 - **The 1% rule is far off.** Passio is too late 27 / 17 / 11 / 8 / 3% of the time; "under 1%" holds in no bin.
 - **The printed timetable is no answer.** On the arrivals it covers (not the Downtown Campus Connector): band B 11 /
   12 / 13 / 21 / 26%, too late 26 to 28% in every bin; timetable + current delay 10 / 9 / 12 / 22 / 21%, too late 41
-  to 46%. It beats Passio only 30 to 45 minutes ahead, and only by being too late ten times as often.
+  to 46%. It beats Passio only 30 to 45 minutes ahead, and only by being too late ten times as often. "Timetable" in
+  these scores is Passio's raw timetable (`build_gtfs.py` without `--posted`), which stays the research baseline after
+  the app's schedule moved to the posted one on 2026-12-08 (`docs/POSTED-SCHEDULE.md`), so the scores are unchanged.
 
 **Learned models on November (RouteKnower E35, November 30).** The data repo's test bench, on Nov 2 to 29: 28 days
 none of the models had seen (`deep_safe`'s settings were picked on Oct 20 to 30), refitted every Monday on every
