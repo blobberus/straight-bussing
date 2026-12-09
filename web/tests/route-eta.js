@@ -3,7 +3,7 @@
 // filler never shows as a live time, every station gets a time (live, est. from a bus of the route, or Scheduled from the
 // timetable while the route is scheduled now), each mark is explained in the footer and said to screen readers.
 import { test, eq, ok } from "./lib.js";
-import { renderRoute, stationTime, stationSay, stationFoot } from "../js/ui/views/route.js";
+import { renderRoute, stationTime, stationSay, stationFoot, schedGhosts, ghostText } from "../js/ui/views/route.js";
 import { markFiller, timeWords, ETA_NOTES, ETA_WORDS, _resetEta, _setLineScale } from "../js/core/eta.js";
 import { clock } from "../js/core/time.js";
 import { fixture, NOW } from "./views-fixtures.js";
@@ -53,6 +53,38 @@ const scheduled = (over = {}) => {
   f.trips = f.trips.filter((t) => t.trip.route_id !== "R1");
   return { f, mid };
 };
+
+// Owner 2026-12-08 ("laid out in a confusing way"): with no live bus the stations' Scheduled times jump back where the
+// timetable has a bus out (the stations behind it wait for the next trip); the page says where that bus is.
+test("route eta: schedGhosts finds where the timetable puts a bus: a Scheduled time later than the next station's", () => {
+  const s = (t) => ({ t, kind: "sched" });
+  eq(schedGhosts([s(100), s(200), s(300)], false), [], "times in order: no bus out");
+  eq(schedGhosts([s(500), s(220), s(400)], false), [0], "passed the first station, heading to the second");
+  eq(schedGhosts([s(100), s(200), s(50)], true), [1, 2].filter((i) => i === 1), "a loop: between the 2nd and 3rd");
+  eq(schedGhosts([s(300), s(100), s(200)], true), [0], "a loop's wrap (last to first) counts too: 200 < 300 is in order");
+  eq(schedGhosts([s(300), { t: 100, kind: "live" }, s(200)], false), [], "only Scheduled times next to each other");
+  eq(schedGhosts([s(300), null, s(200)], false), [], "a station without a time breaks the chain");
+  eq(schedGhosts([s(9), s(1)], true), [0], "two stations: no wrap back to the first");
+  eq(ghostText("Ellis Ave & 57th St", "Levi Hall (W)"), "Scheduled bus between Ellis Ave & 57th St and Levi Hall (W), not live");
+});
+
+test("route eta: a scheduled bus out on the route is listed and marked on the rail (dashed, not live), live buses never", lines(() => {
+  _resetEta();
+  const { f, mid } = scheduled();
+  f.timetable.routes.R1[0].starts.S = [7100, 7500, 9300];   // a trip left Main & 1st at 1:58 AM: Library 2:00, Hospital 2:03
+  const h = renderRoute(f, NOW, { ride }), c = cells(h);
+  eq(c.map((x) => x.text), [clock(mid + 7500), clock(mid + 7220), clock(mid + 7400)], "Main & 1st waits for the next trip");
+  const d = document.createElement("div");
+  d.innerHTML = h;
+  eq([...d.querySelectorAll(".r-ghosts li")].map((li) => li.textContent), ["Scheduled bus between Main & 1st and Library, not live"]);
+  eq(d.querySelector(".r-ghosts").getAttribute("aria-label"), "Where the timetable puts the buses");
+  const rail = [...d.querySelectorAll(".v-tlstop")].map((li) => !!li.querySelector(".r-bus.is-sched"));
+  eq(rail, [true, false, false], "the marker sits on the rail after Main & 1st");
+  eq(d.querySelector(".r-bus.is-sched").getAttribute("aria-hidden"), "true", "decorative: the list says it");
+  ok(!d.querySelector(".r-ghosts button"), "nothing to pick: it is the timetable, not a bus");
+  const lv = renderRoute(live(), NOW, { ride });
+  ok(!lv.includes("r-ghosts") && !lv.includes("is-sched\""), "a live bus on the route: its own list, no timetable marker");
+}));
 
 test("route eta: Passio's filler is never shown as a live time; those stations get est. times from the bus", lines(() => {
   _resetEta();

@@ -44,6 +44,7 @@ import { stationTimes, busTimes, scheduledAt, timeWords, ETA_NOTES, ETA_WORDS } 
 const STALE_BUS_S = 60;
 const DAY_NAME = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 const INFO = svg("info", 15);
+const CLOCK = svg("clock", 12);
 const CHEVRON = '<svg class="r-chev" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true" focusable="false"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /**
@@ -143,6 +144,25 @@ export function busPositions(state, rid, now) {
       : `${called} ` + (prev === null ? `approaching ${name(next)}` : `between ${name(prev)} and ${name(next)}, heading to ${name(next)}`);
     if (stale) text += `, location from ${ago(seen, now)}`;
     out.push({ key: busKey(b), num, name: called, label, next, prev, frac, stale, seen, text, tr });
+  }
+  return out;
+}
+
+/**
+ * Where the timetable puts a bus, from the stations' Scheduled times (owner 2026-12-08: the schedules were "laid out in
+ * a confusing way"): with no live bus, each station shows its next scheduled time, so on a loop the times jump back
+ * where a scheduled bus is ("7:07 PM" then "6:19 PM": the stations behind it wait for the next lap). A station whose
+ * Scheduled time is later than the next station's means that bus has passed it and is heading to the next one. Same as
+ * the iOS RouteDetailView.
+ * @param {({t:number, kind:string}|null)[]} rows stationTime per station, in route order
+ * @param {boolean} loop the route is a loop (the last station leads to the first)
+ * @returns {number[]} indexes i: a scheduled bus between station i and i + 1 (the first, after the last on a loop)
+ */
+export function schedGhosts(rows, loop) {
+  const out = [], n = rows.length;
+  for (let i = 0; i < n; i++) {
+    const j = i + 1 < n ? i + 1 : loop && n > 2 ? 0 : -1, a = rows[i], b = j >= 0 ? rows[j] : null;
+    if (a && b && a.kind === "sched" && b.kind === "sched" && b.t < a.t) out.push(i);
   }
   return out;
 }
@@ -437,13 +457,17 @@ export function renderRoute(state, now = nowS(), o = {}) {
   const pnote = ptr ? `<span class="r-trans">${esc(TRANSITION_TEXT)}</span>` : esc(`Showing ${pname}'s times`);
   if (picked) h += `<div class="v-note r-busnote" role="status"><span class="v-grow v-sec">${pnote}</span><button type="button" class="v-btn v-btn--quiet" data-action="route:allbuses">Show the next bus at each stop</button></div>`;
   if (pos.length) h += `<ul class="r-buslist" aria-label="Where the buses are">${pos.map((b) => `<li${b.stale ? ' class="is-stale"' : ""}><button type="button" class="r-busbtn${b.key === pk ? " is-picked" : ""}" data-action="route:bus" data-id="${esc(b.key)}" aria-pressed="${b.key === pk}" aria-label="${esc(`${b.text}. ${b.key === pk ? "Showing its times" : "Show its times"}`)}"><span class="r-dot" style="background:${color}" aria-hidden="true"></span><span class="v-grow">${esc(b.text)}</span></button></li>`).join("")}</ul>${countNote}`;
-  h += `<ol class="v-tl r-tl" style="--rc:${color}" aria-label="Stops on ${esc(r.long || r.short || "route")}, in travel order">`;
   // a time at every station (core/eta.js): a picked bus's own times only (never another bus's or the timetable's);
   // Scheduled only while the route is scheduled now (a closed route keeps no times)
   const own = picked && state.liveLoaded ? busTimes(state, picked, now, o.ride) : null, sched = !picked && isScheduledNow(state.service, rid, now) === true;
+  const times = ids.map((sid) => (state.liveLoaded ? stationTime(state, rid, sid, now, { picked, own, sched, ride: o.ride }) : null));
+  // no live bus: where the timetable puts its buses, so the stations' jumping clock times make sense (schedGhosts)
+  const ghosts = pos.length ? [] : schedGhosts(times, loop), stopName = (i) => state.stops?.[ids[i]]?.name || ids[i];
+  if (ghosts.length) h += `<ul class="r-buslist r-ghosts" aria-label="Where the timetable puts the buses">${ghosts.map((i) => `<li><span class="r-busrow"><span class="r-dot is-sched" style="border-color:${color}" aria-hidden="true"></span><span class="v-grow">${esc(ghostText(stopName(i), stopName((i + 1) % ids.length)))}</span></span></li>`).join("")}</ul>`;
+  h += `<ol class="v-tl r-tl" style="--rc:${color}" aria-label="Stops on ${esc(r.long || r.short || "route")}, in travel order">`;
   const kinds = new Set();
   ids.forEach((sid, i) => {
-    const row = state.liveLoaded ? stationTime(state, rid, sid, now, { picked, own, sched, ride: o.ride }) : null;
+    const row = times[i];
     const tw = timeWords(row, now, stale), name = state.stops?.[sid]?.name || sid;
     if (tw) kinds.add(tw.far ? "far" : row.kind);
     const num = !picked && tw && row.kind !== "sched" ? arrivalBusName(state, row) : "";   // which bus comes next, on a line with several (picked: the note says)
@@ -460,12 +484,18 @@ export function renderRoute(state, now = nowS(), o = {}) {
       const top = b.prev === null ? "18%" : last ? `calc(50% + ${Math.round(b.frac * 50)}%)` : `calc(50% + ${Math.round(b.frac * 100)}%)`;
       rail += busMarker(b, color, fg, top, b.key === pk);
     }
+    if (ghosts.includes(i)) rail += `<span class="r-bus is-sched" style="top:${last ? "calc(50% + 25%)" : "100%"};border-color:${color}" aria-hidden="true">${CLOCK}</span>`;
     h += `<li class="v-tlstop${here.length ? " has-bus" : ""}${last && loop ? " is-loopend" : ""}">${rail}<button type="button" class="v-tlbtn" data-action="stop:open" data-id="${esc(sid)}" aria-label="${esc(label)}"><span class="v-grow"><span class="v-prim">${esc(name)}</span>${pill}</span><span class="v-tleta${cls}">${esc(tw ? tw.text : "")}${sub ? `<span class="v-tlwho">${esc(sub)}</span>` : ""}</span></button></li>`;
   });
   h += "</ol>";
   if (loop) h += `<p class="v-sec r-loop"><span aria-hidden="true">↻ </span>Loop: continues to ${esc(state.stops?.[ids[0]]?.name || ids[0])}</p>`;
   if (state.liveLoaded) h += `<p class="v-foot">${esc(stationFoot(kinds, stale ? staleNote(level, "Times and bus positions may be off.") : ""))}</p>`;
   return h + (first ? "" : svc) + "</div>";
+}
+
+/** "Scheduled bus between Ellis Ave & 57th St and Levi Hall (W), not live" (iOS RouteText.ghostText). */
+export function ghostText(from, to) {
+  return `Scheduled bus between ${from} and ${to}, not live`;
 }
 
 /**
