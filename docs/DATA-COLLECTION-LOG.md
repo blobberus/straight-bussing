@@ -116,7 +116,13 @@ leave the map and the arrivals while it still serves the last stops. The share w
 trip update can cover a later stop). Check on a real evening (53rd Street Express 6 to 6:15 PM, Midway Metra 6:40 to
 7:10 PM) or with a replay; one fix would be the trips' 15 min grace on the hours operating.js reads. The other rules
 that read the listed hours (idle.js's "more than 60 min outside its listed hours", the planner's headway, offroute.js's
-detour window) now read the posted ones too. Status: **watch**.
+detour window) now read the posted ones too. **Fixed** (the lead, 0bfce8c5, 1e72f18b, cbf96678, 69d362ed): where the
+posted hours differ, a service.json day keeps Passio's own hours as `listed`, and `core/schedule.js isListedNow` (Kit
+the same, iOS in progress) is what operating.js rule 3, offroute.js inListedHours (and so idle.js), eta.js's est.
+chain and the planner's headways read, so they behave exactly as before Dec 8; `hoursKey` reads `listed` too, so
+idle.json and service_seen.json (keyed by Passio's hours) keep applying. Riders still read the posted hours. Test
+"riders read the posted hours; the display rules read Passio's listed hours" (web/tests/route-posted.js): a 53rd
+Street Express bus at 6:05 PM with no Passio prediction stays in service. Status: **fixed** (web, sw sb-v2-161).
 
 **6. For the owner** (`docs/POSTED-SCHEDULE.md` "Owner questions"): the South Loop Shuttle on breaks (posted none; it
 ran on Thanksgiving Break; the app now shows none on the winter break Fridays and Saturdays, Dec 12 to Jan 2);
@@ -124,9 +130,10 @@ University-honored holidays (posted no service; not applied: on Thanksgiving the
 Central 4 to 9 PM (posted every 15 to 30 min, the app keeps Passio's 15 min trips, the logged weekday buses came every
 30).
 
-Status: **fixed** (the app's schedule data, 664aeb96; the route page layout in progress), item 5 **watch**.
+Status: **fixed** (the app's schedule data, 664aeb96; the web route page 328a7be7 and 4247f4af; item 5 0bfce8c5 to
+69d362ed; iOS in progress). `.github/workflows/posted-check.yml` checks the page every Monday (tools/check_posted.py).
 
-### DC-033 arrivals.csv's first rotation (40 MB, about Dec 8 to 10) would have relabeled every bus change and cut the weekly findings and learned.json to the rows since the rotation (fixed before it happened); when it came (Dec 8) it broke the daily archive's arguments (open)
+### DC-033 arrivals.csv's first rotation (40 MB, about Dec 8 to 10) would have relabeled every bus change and cut the weekly findings and learned.json to the rows since the rotation (fixed before it happened); when it came (Dec 8) it broke the daily archive's arguments (fixed the same evening)
 
 Found on 2026-12-01 while checking what was left from Nov 30 ("Next: arrivals.csv rotates at 40 MB ~Dec 8-10
 (watch)"). `merge_arrivals.py --rotate-mb 40` (collect.yml) moves `data/ground_truth/arrivals.csv` to
@@ -182,8 +189,8 @@ through 8:49:18 AM) to `archive/arrivals-20261208-1449.csv` and restarted arriva
 - The `collector-health` issue #1: no data gap, thin-day or detector alarm from the rotation (health.py reads the
   parts); reopened Dec 8 4:03 PM for the archive job only (item 4).
 
-4. **The daily archive passes the rotated parts where `archive_day.py` cannot take them (open; found 2026-12-08, not
-   fixed here: collector code).** Run `48172014448` (the Dec 8 schedule, 4:02 PM) failed in "Archive finished service
+4. **The daily archive passed the rotated parts where `archive_day.py` could not take them (found and fixed
+   2026-12-08).** Run `48172014448` (the Dec 8 schedule, 4:02 PM) failed in "Archive finished service
    days": `archive_day.py: error: unrecognized arguments: databranch/data/ground_truth/archive/arrivals-20261208-1449.csv`.
    archive.yml builds `--arrivals <live file>`, then `--gtfs-versions ... --gtfs-store ...`, then appends each
    `archive/arrivals-*.csv`: since f8f0f863 (Nov 1) those two options sit between `--arrivals` (nargs `*`) and the
@@ -194,9 +201,13 @@ through 8:49:18 AM) to `archive/arrivals-20261208-1449.csv` and restarted arriva
    Fix: in archive.yml move the `for f in databranch/data/ground_truth/archive/arrivals-*.csv` loop to right after the
    first `args=(...)` line (a second `--arrivals` would replace the first, not add to it), then dispatch archive.yml
    once. DC-033's list above counted archive.yml among the readers that already join the parts: it passes them, in the
-   wrong place.
+   wrong place. **Fixed** (the lead, 9294adce): the loop now comes right after `--arrivals`; test
+   `archive_yml_passes_the_rotated_arrivals_parts_to_arrivals` in tools/test_collect_yml.py runs the step's own bash
+   with a stand-in python and the real parser (fails on the old step, a04ca354). Dispatched run `48200960722`: "2026-12-07:
+   113100 prediction updates, 79736 position reports, 236288 table rows (11.1 MB gz), 55 bus drops (43 lasting), 2 alert
+   versions -> release data-archive-2026-12"; Dec 6 and before already archived. No other workflow passes the parts.
 
-Status: **open** (item 4); items 1, 2 and the public copy held; item 3 **watch** until Mon Dec 14.
+Status: items 1, 2, 4 and the public copy **fixed / held**; item 3 **watch** until Mon Dec 14.
 
 ### DC-032 Checkup 2026-11-30: healthy through Thanksgiving Break; the data repo's sync chain (the outside watchdog) stopped 5 days on a run GitHub left queued (fixed; the collect chain guarded too); a parked bus raised a false alarm, two backstops in lockstep left 98 s, break days went unchecked (all fixed); the timetable does not expire on Dec 1
 Owner (2026-11-30): "Run a data collection check and revise goal files accordingly along with data breakdown." This
