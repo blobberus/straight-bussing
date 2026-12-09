@@ -187,5 +187,12 @@ jobs:
           git commit -q -m "iOS simulator preview for ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ios-preview
           cd ..
-          gh workflow run pages.yml --ref main -R "$GITHUB_REPOSITORY"
+          # GitHub's dispatch API answers 500 now and then (Dec 8: the run was red though the build, tests and preview
+          # were fine): three tries, then a warning; the preview is already published and the next deploy serves it
+          ok=""
+          for i in 1 2 3; do
+            if gh workflow run pages.yml --ref main -R "$GITHUB_REPOSITORY"; then ok=1; break; fi
+            sleep 20
+          done
+          [ -n "$ok" ] || echo "::warning title=Pages redeploy not requested::the preview is on ios-preview; the next Deploy site run (daily, or any web push) serves it, or run Deploy site by hand"
           echo "Preview: https://blobberus.github.io/straight-bussing/ios/ (after the Pages deploy)" >> "$GITHUB_STEP_SUMMARY"
