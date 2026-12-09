@@ -86,8 +86,23 @@ public struct ServiceException: Codable, Hashable, Sendable {
     public var type: String
     public var days: String?
     public var hours: ServiceDay?
-    public init(date: String, type: String, days: String? = nil, hours: ServiceDay? = nil) {
-        self.date = date; self.type = type; self.days = days; self.hours = hours
+    /// Passio's own hours on a day only the posted schedule removes (the South Loop Shuttle's academic breaks;
+    /// tools/build_gtfs.py posted_service): riders see no service, the display rules keep reading these
+    /// (`Schedule.isListedNow`, `Idle.hoursKey`), as before Dec 8. Junk here never costs the change: it decodes to nil.
+    public var listed: [[String]]?
+    public init(date: String, type: String, days: String? = nil, hours: ServiceDay? = nil, listed: [[String]]? = nil) {
+        self.date = date; self.type = type; self.days = days; self.hours = hours; self.listed = listed
+    }
+
+    enum CodingKeys: String, CodingKey { case date, type, days, hours, listed }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        type = try c.decode(String.self, forKey: .type)
+        days = try c.decodeIfPresent(String.self, forKey: .days)
+        hours = try c.decodeIfPresent(ServiceDay.self, forKey: .hours)
+        listed = (try? c.decodeIfPresent([[String]].self, forKey: .listed)) ?? nil
     }
 }
 

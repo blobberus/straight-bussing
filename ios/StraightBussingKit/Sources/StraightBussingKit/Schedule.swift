@@ -209,7 +209,19 @@ public enum Schedule {
         func find(_ day: ServiceDay?, _ m: Int) -> (String, String)? {
             (listed ? listedOf(day) : spansOf(day)).first { s in m >= mins(s.0)! && m < mins(s.1)! }
         }
-        return find(dayFor(r, isoDate(p)).day, p.min) ?? find(dayFor(r, isoDate(p, days: -1)).day, p.min + 1440)
+        // the display rules (listed) read Passio's hours on a break day too, as before Dec 8; riders see no service
+        func day(_ iso: String) -> ServiceDay? { listed ? listedDay(r, iso) : dayFor(r, iso).day }
+        return find(day(isoDate(p)), p.min) ?? find(day(isoDate(p, days: -1)), p.min + 1440)
+    }
+
+    /// The day the display rules read (web dayFor's `listed`): a day only the posted schedule removes (the South Loop
+    /// Shuttle's breaks) keeps Passio's hours; otherwise the day as riders see it.
+    static func listedDay(_ r: RouteService, _ iso: String) -> ServiceDay? {
+        if let e = r.exceptions.first(where: { $0.date == iso }) {
+            if let l = e.listed, !l.isEmpty { return ServiceDay(spans: l) }
+            return e.hours
+        }
+        return r.days[keyOfIso(iso)]
     }
 
     /// Is the route scheduled to run at `t`? Checks today's windows and yesterday's after-midnight tail.
