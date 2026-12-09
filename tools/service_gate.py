@@ -81,14 +81,21 @@ def _mins(hhmm):
 
 def day_spans(service, day):
     """[(route_id, start epoch, end epoch)] scheduled on one Chicago service day (date). A calendar exception for
-    that date replaces the weekday's hours (hours null = no service); span ends past 24:00 run into the next day."""
+    that date replaces the weekday's hours (hours null = no service); span ends past 24:00 run into the next day.
+    Passio's own hours where web/data follows the University's posted schedule (a day's or an exception's `listed`,
+    tools/build_gtfs.py posted_service), so the gate decides on Passio's timetable like the rest of the collector
+    (DC-034); the only posted change it then still sees is a day the posted schedule drops (Friend Center/Metra's
+    weekends, which never ran)."""
+    def hours(d):
+        d = d or {}
+        return d.get("listed") or d.get("spans") or []
     out = []
     for rid, r in ((service or {}).get("routes") or {}).items():
         exc = next((e for e in r.get("exceptions") or [] if e.get("date") == day.isoformat()), None)
         if exc is not None:
-            spans = (exc.get("hours") or {}).get("spans") or []
+            spans = hours(exc.get("hours")) or exc.get("listed") or []
         else:
-            spans = (((r.get("days") or {}).get(DAY_KEYS[day.weekday()])) or {}).get("spans") or []
+            spans = hours((r.get("days") or {}).get(DAY_KEYS[day.weekday()]))
         for a, b in spans:
             try:
                 a, b = _mins(a), _mins(b)
