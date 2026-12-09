@@ -75,6 +75,10 @@ final class TimeActiveTests: XCTestCase {
             XCTAssertFalse(s.contains("\u{2013}") || s.contains("\u{2014}"), s)
         }
         XCTAssertTrue(TimeActive.disclaimer.contains("holidays") && TimeActive.disclaimer.contains("unofficial"))
+        // web core/timeactive.js TIME_DISCLAIMER, word for word (2026-12-08: the University's posted shuttle schedule)
+        XCTAssertEqual(TimeActive.disclaimer, "This is an estimate from the University's posted shuttle schedule, not from live bus locations. "
+            + "It can be wrong on holidays, breaks and special events, during detours or bad weather, and when the operator changes service. "
+            + "A line can be scheduled and still not run. Straight Bussing is unofficial, so check with the official service before you rely on it.")
     }
 
     // MARK: the temporary custom route (Custom.applyTimeView / clearTimeView / settleTimeView)

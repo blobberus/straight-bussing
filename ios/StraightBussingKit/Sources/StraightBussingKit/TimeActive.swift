@@ -11,10 +11,11 @@ public enum TimeActive {
     public static let title = "Lines by Time"
     public static let desc = "Select a time to check when certain lines will be active. Lines that are active will be made visible on the current map."
     public static let prefix = "Lines active at"
-    public static let disclaimer = "This is an estimate from the published timetable, not from live bus locations. It can be wrong on "
-        + "holidays, breaks and special events, during detours or bad weather, and when the operator changes service. A line can "
-        + "be scheduled and still not run: late at night the live map often shows no buses while the timetable lists night routes. "
-        + "Straight Bussing is unofficial, so check with the official service before you rely on it."
+    /// Web TIME_DISCLAIMER word for word (2026-12-08: the posted schedule ended the night routes' midnight to 4:30 AM trips
+    /// the old wording warned about).
+    public static let disclaimer = "This is an estimate from the University's posted shuttle schedule, not from live bus locations. It can be "
+        + "wrong on holidays, breaks and special events, during detours or bad weather, and when the operator changes service. A line can "
+        + "be scheduled and still not run. Straight Bussing is unofficial, so check with the official service before you rely on it."
     public static let none = "No lines are scheduled at this time."
     public static let outsideNote = "This date is outside the published timetable, so the regular weekly pattern is used. Holidays and breaks are not included."
     public static let monthsLong = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
