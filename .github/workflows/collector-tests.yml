@@ -8,7 +8,7 @@ on:
     branches: [main]
     paths: ["tools/**", ".github/workflows/collect.yml", ".github/workflows/archive.yml",
              ".github/workflows/collector-tests.yml", "data/route_patterns.json", "data/calendar.json",
-             "data/posted_schedule.json"]
+             "data/posted_schedule.json", "web/data/service.json"]   # the iPhone app bundles the committed copy (test_posted)
   pull_request:
     paths: ["tools/**", ".github/workflows/collect.yml", ".github/workflows/archive.yml"]
   workflow_dispatch:
