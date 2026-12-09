@@ -197,8 +197,8 @@ day's stop lists from it). **Days before 2026-11-01:** the timetable live on day
 ## The app's timetable: `web/data/timetable.json` (added 2026-11-09)
 Not collected data: the published timetable as the app uses it when a rider picks a trip start time in Directions
 ("Leave at", owner 2026-11-09). `tools/build_gtfs.py build_timetable` writes it with the other web/data files (every
-Pages deploy and the daily refresh rebuild it from Passio's zip; the iPhone app's daily schedule check downloads it
-with the set). About 11 kB; the website fetches it only when a start time is chosen (precached by the service worker).
+Pages deploy and the daily refresh rebuild it from Passio's zip, with the posted schedule since 2026-12-08; the iPhone
+app's daily schedule check downloads it with the set). About 11 kB; the website fetches it only when a start time is chosen (precached by the service worker).
 `services` = calendar.txt rows in effect during the feed (`days` Mon..Sun as "1111100", `start`, `end`), `dates` =
 calendar_dates inside the feed window (1 added, 2 removed), `routes` = per route the stop patterns: `stops` (trip
 order), `t` (seconds after the trip's start at each stop: timepoints, the stops between them interpolated by shape
@@ -206,6 +206,15 @@ distance as in segments.json) and `starts` per service id (seconds after the ser
 expanded; a night route's after-midnight trips moved past 24:00, the same reading as service.json's hours). It is the
 timetable as published, with its oddities (Oct-Nov 2026: some morning Midway Metra loops grow 10 min longer every
 trip); the planner takes, among the next departures, the one that gets there first.
+
+**Posted schedule (since 2026-12-08).** The site's and the app's `service.json` and `timetable.json` follow
+UChicago's posted schedule, not Passio's raw timetable: `build_gtfs.py --posted` (pages.yml, and the committed
+web/data) applies `data/posted_schedule.json` with `tools/posted_schedule.py` (posted days and hours, set departure
+times, final departures, academic breaks; `service.json` gets a `posted` block per route). Routes, stops, shapes,
+segments.json and route_patterns.json stay Passio's. The collector's copy is Passio's raw timetable: each collect run
+rebuilds web/data without `--posted` before logging, and so do the archive, replays and the research builds, so the
+stop lists, `sched_buses_hour` and the forecast tables' timetable columns are Passio's. The one exception is the gate
+("When the collector runs" below), which reads the committed copy. Why, and line by line: `docs/POSTED-SCHEDULE.md`, DC-034.
 
 ## Seen service windows: `web/data/service_seen.json` (added 2026-11-11)
 Learned from the collected data, not published: when each line's buses are REALLY seen starting and ending service,
@@ -541,7 +550,9 @@ starts and what the collector does now). Collect while ANY of these holds:
 1. a bus reports live (a position on a trip, at most 5 min old), or one did in the last **30 min**;
 2. a route is scheduled to start: from **45 min before** each scheduled span start (`web/data/service.json`,
    calendar exceptions included) to **30 min after** it, even with an empty feed, so the first bus and Passio's
-   predictions before it are logged and a late start is waited for;
+   predictions before it are logged and a late start is waited for (the gate runs before the collect run rebuilds
+   web/data, so it reads main's committed copy: the posted hours since 2026-12-08, which drop only Friend
+   Center/Metra's weekend starts and the South Loop Shuttle's on break Saturdays; DC-034 item 4);
 3. the vehicle feed can't be read during scheduled service: when unsure, collect.
 
 The live feed decides, not the timetable: the timetable says the night routes run until 4:29 AM and FCM runs on
