@@ -5,6 +5,28 @@ import XCTest
 /// isListedNow and hoursKey, the callers core/operating.js, offroute.js, idle.js, eta.js, planner.js). Port of the last
 /// test in web/tests/route-posted.js, the same cases.
 final class ListedHoursTests: XCTestCase {
+    /// web route-posted.js "on a break day only the posted schedule removes, riders see no service and the display rules
+    /// keep Passio's hours".
+    func testABreakDayKeepsPassiosHoursForTheDisplayRulesRidersSeeNoService() throws {
+        func sat(_ d: Int, _ h: Int, _ m: Int) -> Double { TS.utc(String(format: "2026-12-%02dT%02d:%02d:00Z", d + (h + 6) / 24, (h + 6) % 24, m)) }   // CST
+        let json = #"""
+        {"routes": {"S": {"days": {"sat": {"first": "18:00", "last": "24:30", "spans": [["18:00", "24:30"]], "listed": [["18:00", "24:55"]]}},
+          "exceptions": [{"date": "2026-12-19", "type": "removed", "days": "sat", "hours": null, "listed": [["18:00", "24:55"]]},
+                         {"date": "2026-12-26", "type": "removed", "days": "sat", "hours": null},
+                         {"date": "2027-01-02", "type": "removed", "days": "sat", "hours": null, "listed": "junk"}]}}}
+        """#
+        let sls = try JSONDecoder().decode(ServiceData.self, from: Data(json.utf8))
+        XCTAssertEqual(sls.routes["S"]?.exceptions.count, 3, "a junk listed never costs the change")
+        XCTAssertEqual([Schedule.isScheduledNow(sls, "S", sat(12, 20, 0)), Schedule.isScheduledNow(sls, "S", sat(19, 20, 0))], [true, false],
+                       "Sat Dec 19, a break day: no service for riders")
+        XCTAssertEqual([Schedule.isListedNow(sls, "S", sat(19, 20, 0)), Schedule.isListedNow(sls, "S", sat(19, 24, 40)),
+                        Schedule.isListedNow(sls, "S", sat(19, 17, 0))], [true, true, false], "Passio's 6 PM to 12:55 AM that night")
+        XCTAssertEqual(Idle.hoursKey(sls, "S", iso: "2026-12-19", day: "sat"), "18:00-24:55")
+        XCTAssertEqual(Schedule.isListedNow(sls, "S", sat(26, 20, 0)), false, "a removal Passio has too: none, as before")
+        XCTAssertEqual(Idle.hoursKey(sls, "S", iso: "2026-12-26", day: "sat"), "")
+        XCTAssertEqual(Schedule.isListedNow(sls, "S", TS.utc("2027-01-03T02:00:00Z")), false, "junk listed: as a plain removal")
+    }
+
     // Posted hours for riders, Passio's listed hours for the display rules tuned on them (2026-12-08): the 53rd's posted
     // 7 AM to 6 PM, Passio's 7:00 AM to 7:25 PM kept as "listed" (tools/build_gtfs.py posted_service).
     static let wd = ServiceDay(first: "07:00", last: "18:00", trips: 28, buses: Array(repeating: 1, count: 24), spans: [["07:00", "18:00"]],
