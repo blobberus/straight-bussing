@@ -13,6 +13,7 @@ Impact says which rows are wrong or missing and whether old rows can be repaired
 ## Checkups
 | When (Chicago) | Verdict | Coverage | Data | Notes |
 |---|---|---|---|---|
+| 2026-12-08 18:45 | partial checkup (DC-033's watch and DC-034): collector healthy; arrivals.csv's first rotation went through for bus_changes, learned.json and the public copy, but it broke the daily archive (DC-033 item 4, open); Passio's timetable against the posted schedule (DC-034, fixed in the app's data) | 100% since Dec 7 18:44 (collecting 85%, idle with no bus 15%); the collect runs listed by `monitor.py status` all succeeded; 19 buses live at 6:44 PM | arrivals: 4,416 on Mon Dec 7, 3,305 on Tue Dec 8 by 6:29 PM (13 lines each; Nov 30 to Dec 4 4,260 to 4,502; Sat / Sun Dec 5 / 6 1,099 / 1,009); Passio time on 81% of non-`gps` arrivals both days (80 to 85% the week before); arrivals.csv rotated Tue 8:49 AM (`archive/arrivals-20261208-1449.csv`, 40.0 MB, 186,128 rows), live file 2,440 rows by 6:29 PM; bus_changes 1,300 drops (1,053 lasting, 487 with a return time), no older row changed; learned.json fitted on 151,582 arrivals over 61.6 days; timetable 708be9d370e2 unchanged; archive complete through Dec 6, Dec 7 failed | DC-033 watch: bus_changes, learned.json, the public copy (Dec 8's 53rd Street Express: 82 rows from the part + 354 from the live file = 436 in the data repo) and health.py's data checks read the whole log; `monitor.py status`'s data line now counts only the live file (cosmetic); the archive job passes the parts where archive_day.py cannot take them (run `48172014448`, health issue #1 reopened for it; not fixed here); the weekly findings last ran Dec 8 5:46 AM UTC, before the rotation, so Mon Dec 14's run is the first on the rotated log. DC-034: the app's schedule follows the posted page; the collector's gate now reads the posted hours (no start lost that matters) |
 | 2026-12-01 15:15 | healthy; arrivals.csv's first rotation (about Dec 8 to 10) would have relabeled every bus change and cut the weekly findings and learned.json to a few days (DC-033, fixed before it happened) | 100% since Nov 30 15:13 (collecting 86%, idle with no bus 14%); every finished run since the last checkup succeeded; 11 buses live at 3:13 PM | arrivals.csv 35.12 MB, ~159,920 rows, newest arrival 2:34 PM; the timetable checked again (calendar.txt to Dec 31, 2027; feed_info's end date rolls, Dec 30 today); site deployed with Dec 1's schedule (feed window Nov 29 to Dec 30), daily archive and the data repo's sync chain running | DC-033 |
 | 2026-11-30 18:35 | healthy through Thanksgiving Break, no gap that lost a row; the data repo's sync chain (the outside watchdog) ran only on its cron Nov 25 to 30 (DC-032, fixed) | 100% of the 24 h to Mon 5:40 PM (collecting 93%, idle with no bus 7%); all 404 finished runs since Tue Nov 17 11:40 PM succeeded; one hold (Wed Nov 25, GitHub queued the chain's run 61 min: bridged); one 98-s hole Sat Nov 28 4:26 PM while no bus moved (two backstops in lockstep, fixed) | arrivals: 4,469 / 4,538 / 4,076 on Wed to Fri Nov 18 to 20 (Nov 19 the most of any day), 4,535 / 4,306 / 4,466 on Mon to Wed Nov 23 to 25 (full service on break days), 732 / 770 on Thanksgiving Thu / Fri (the night lines only, as the operator announced), 727 to 951 on the weekends, 2,628 on Mon Nov 30 by 5 PM; whole-database audit 0 errors (159,579 arrivals, 678,722 prediction rows, public copy in step); Passio time on 79 to 87% of non-`gps` arrivals (DC-031); timetable 708be9d370e2 unchanged and not expiring (Dec 1 was feed_info's rolling date; the calendars run to 2027); archive complete through Nov 29; weather daily; arrivals.csv 34.3 MB, rotates about Dec 8 to 10 | DC-032: a sync run GitHub left queued stopped the data repo's chain 5 days (data repo `6a816f25`, `c698bf8e`; owner: cancel run 45636422735); the collect chain guarded against the same (`2837f4f1`); backstops in lockstep (`e175cccd`); a parked bus's false "no arrival" alarm (`2cf7deb4`); break days keep the row checks (`42cbad07`); DC-028's hold bridged its first real queue; Logan Center and Regents Park Apartments logged every day (DC-030 holds); the Connector's downtown stops still without times, its ~17 bus drops a weekday real; the high flags' lines complete except the operator's cuts; backup refreshed (296 files, 542 MB) |
 | 2026-11-17 23:40 | healthy; no gap since Monday's noon gap (DC-028); the Collector tests workflow red since Mon 4:13 PM (DC-029, fixed) | 100% of the 24 h to Tue 11:37 PM (collecting 89%, idle with no bus 11%); all 48 finished runs since Mon 2:07 PM succeeded, every chain hand-off on its first try, every dispatched run's job started within 5 s, so no run had to hold | arrivals: 3,963 on Mon Nov 16 (about 120 lost in the noon gap), 4,193 on Tue Nov 17 by 11:20 PM (the most of any Tuesday by then; South 27); whole-database audit 0 errors, 0 warnings (125,087 arrivals, 530,371 prediction rows, public copy in step); Passio time on 82% / 83% of non-`gps` arrivals; timetable 708be9d370e2 unchanged (valid to Dec 1); archive complete through Nov 16; weather daily; data repo synced every 25 min (at most 38 min apart) | DC-029: DC-028's fixes held (no run queued, no hold; tag collector-ok = main 9edbb643, its workaround still untried on GitHub); the tag test's hook was ignored on Linux, so Collector tests failed and skipped its later suites (fixed `3a92a6b9`); South's Tuesday evening under Apostolic/Drexel's label (bus 4322, accepted); an East alert filed under North's id (Passio's side); Logan Center and Regents Park Apartments unchanged (DC-030); the high flags' lines complete except South Tuesday; backup not due |
@@ -39,6 +40,91 @@ Impact says which rows are wrong or missing and whether old rows can be repaired
 | 2026-10-14 17:33 | healthy | 100% of 33.9 h of actual logging time (job start to end), no gaps, 145/145 runs since Oct 11 succeeded | arrivals: 3,469 (Oct 12), 3,640 (Oct 13), 2,473 (Oct 14 so far); predictions.csv 46,386 rows since Oct 12 12:20; no duplicate rows; archive complete through Oct 13 | `monitor.py status` said DEGRADED: DC-004, DC-005 (both false or harmless); the data check found DC-006 to DC-011 |
 
 ## Errors
+
+### DC-034 Passio's timetable vs the posted schedule (fixed in the app's data, 2026-12-08)
+
+Owner (2026-12-08): "the bus schedules especially 53st are laid out in a confusing way. They are also not following
+the posted proper schedule on the UChicago bus schedule. Fix this." Not a collector error: the arrivals are what the
+buses did. The error was in the schedule the app showed, which came from Passio's timetable (`708be9d370e2`, in use
+since Nov 1). The lead compared it with the University's posted schedule
+(https://safety-security.uchicago.edu/en/transportation/shuttle-services, read Dec 8) and the logged arrivals of Oct 8
+to Dec 7 (weekdays unless said, Thanksgiving Thu and Fri left out, times before 4:30 AM counted to the day before).
+The full table and the rules are in `docs/POSTED-SCHEDULE.md`.
+
+**1. Passio's timetable differs from the posted page on 12 of the 14 lines; where the data can tell, the buses follow
+the page.**
+- 53rd Street Express: a 7:00 PM trip and none at 6:30 PM; the app said "Scheduled until 7:25 PM". Logged: 28
+  departures a day, 7:00 AM to 6:00 PM; the 7:00 PM trip on 0 of 43 weekdays; the 6:00 PM trip on about 30 of 38
+  days, and only to about Levi Hall (about 6:11 PM).
+- North, South, East: trips from 12 AM to 4:29 AM every night (an old 4 AM NightRide schedule; posted: until 12 AM).
+  Logged: 2 arrivals after 12:15 AM in 61 nights (East, Oct 9 and 16). Passio's feed goes empty around midnight
+  anyway, so this rests on the page.
+- The night lines every 15 min all evening (posted: South every 30; North, East and Central every 15 to 30 until 9 PM,
+  then every 30 on the hour and half past). Logged: 2 visits an hour at each route's reference stop with 1 bus on
+  weekdays; East and Central often 2 buses 4 to 8 PM on weekends.
+- Central's last departure 11:00 PM, ending 11:14 PM (posted: until 12 AM). Logged: buses until about 11:51 PM.
+- Friend Center/Metra every day (posted: Mon to Fri). Logged: 0 of 9 Saturdays and 0 of 9 Sundays (the gate's 4:15 AM
+  weekend runs that logged nothing, Checkups Oct 25, were this).
+- Drexel and Apostolic at 10:00 AM (posted final 9:50; Drexel had no 10 AM visit at its first stop),
+  Apostolic/Drexel at 12:20 and 12:30 AM (posted final 12:10), Midway Metra 9:50 to 11:55 AM (posted 5:40 to 9:40 AM;
+  a median weekday logs none from 11 AM to 3 PM), the Downtown Campus Connector listed to 12:25 AM (posted 10 PM; last
+  arrival about 10:11 PM).
+- South Loop Shuttle: posted no service in academic breaks or Summer Quarter, listed by Passio every Friday and
+  Saturday. Logged: it ran on both Thanksgiving Break Saturdays (19 and 23 arrivals) and after midnight on Fri Nov 27.
+- Red Line/Arts Block and Regents Express agree.
+
+**2. Impact.** Riders: every schedule text (route page hours, "Scheduled until", the buses by hour, Lines by Time) and
+Directions' Leave at followed Passio, so they listed trips that do not run (the 53rd's 7 PM, the night lines after
+midnight, Friend Center/Metra on weekends) and missed one that does (Central's 11:30 PM). Collected data: none. The
+timetable the rows carry (stop lists, `sched_buses_hour`, the forecast tables' timetable columns) is Passio's and stays
+so (item 4).
+
+**3. Fix (the lead, app data only).** `data/posted_schedule.json`, the page as data (27939b24); `tools/posted_schedule.py`
+applies it to Passio's GTFS (9dd0d07e: posted days, academic breaks, trips off the posted set times or after the final
+departure dropped, a missing set time copied from Passio's nearest trip where Passio has at least half of that window's
+set times, stops after the posted end plus 15 min cut; 11 tests in `tools/test_posted.py`); `build_gtfs.py --posted`
+writes service.json and timetable.json with it (bdf61d82); `pages.yml` deploys with it and collector-tests runs the
+tests (822cd491); the committed web/data rebuilt (664aeb96). Dec 8's build: North 13 trips dropped, South 23, East 13,
+Central 4 dropped and 1 added, 53rd Street Express 1 dropped and 1 cut, Drexel 1, Apostolic 1, Apostolic/Drexel 2,
+Midway Metra 1 dropped and 4 cut, the Connector 6 cut, Friend Center/Metra weekdays only, South Loop Shuttle 16 break
+dates. The route page's schedule layout follows (web, then iOS).
+
+**4. What stays Passio's.** Each collect run rebuilds its own web/data from Passio's raw zip before logging
+(`collect.yml` "Refresh static network data", no `--posted`), so the stop lists, `route_patterns.json` and
+bus_changes' timetable counts are Passio's. So are the archive (`build_gtfs.py --zip`), replays, `build_service_seen.py`
+(its `listed` hours), the forecast tables and every research build: scores before and after Dec 8 stay comparable.
+One part reads the committed copy: the gate (`service_gate.py`, step "Collect or idle") runs before that rebuild, so it
+now reads the posted hours. Day by day for Dec 7 to 14 (service.json at 664aeb96^ against 664aeb96): the scheduled
+starts are the same on weekdays; Sat Dec 12 loses Friend Center/Metra's 5 AM and the South Loop Shuttle's 6 PM, Sun
+Dec 13 Friend Center/Metra's 5 AM. Friend Center/Metra never ran on weekends, and on Saturdays the night lines keep the
+collector on from 3:15 PM to past midnight, so a South Loop bus is logged anyway (rule 1, a live bus). The hours' ends
+also shrink (the night lines 4:29 AM to 12 AM), so rule 3 ("feed unreadable during service: collect") ends at 12:30
+AM, when the feed is empty anyway. **Accepted**, no collector change. A local `python tools/build_gtfs.py` without
+`--posted` and a commit of web/data would put Passio's hours back into the committed copy (the iPhone app's bundled
+schedule, the gate's input) while the site stays posted: POSTED-SCHEDULE.md says to build with `--posted`.
+
+**5. For the lead (web and iOS): buses finishing the final posted trip.** service.json's hours now end exactly at the
+posted end (53rd Street Express 6:00 PM, Drexel and Apostolic 10:00 AM, Midway Metra 9:40 AM and 6:40 PM, the
+Connector 10:00 PM, the night lines 12:00 AM), while the kept trips keep their stops 15 min longer and the buses often
+run later. `core/operating.js` rule 3 (Kit `Operating` the same) keeps a bus on a route that is not scheduled now only
+while its trip has a live Passio prediction ahead. Logged arrivals inside Passio's old hours but after the posted end,
+Oct 8 to Dec 7, per service day (share with a Passio time): Midway Metra 14.6 (78%), Apostolic 7.4 (92%), 53rd Street
+Express 6.5 (78%), the Connector 4.3 (74%), Drexel 1.9 (89%), South Loop Shuttle 1.4 (48%), East 0.6 (50%), Red
+Line/Arts Block 0.5 (50%), North 0.4 (68%), South and Apostolic/Drexel 0.1. Before Dec 8 those buses counted as
+scheduled. A bus whose trip update has no stop ahead (DC-031: Passio leaves out many of the stops just ahead) would now
+leave the map and the arrivals while it still serves the last stops. The share with a Passio time is only a proxy (a
+trip update can cover a later stop). Check on a real evening (53rd Street Express 6 to 6:15 PM, Midway Metra 6:40 to
+7:10 PM) or with a replay; one fix would be the trips' 15 min grace on the hours operating.js reads. The other rules
+that read the listed hours (idle.js's "more than 60 min outside its listed hours", the planner's headway, offroute.js's
+detour window) now read the posted ones too. Status: **watch**.
+
+**6. For the owner** (`docs/POSTED-SCHEDULE.md` "Owner questions"): the South Loop Shuttle on breaks (posted none; it
+ran on Thanksgiving Break; the app now shows none on the winter break Fridays and Saturdays, Dec 12 to Jan 2);
+University-honored holidays (posted no service; not applied: on Thanksgiving the night lines ran); North, East and
+Central 4 to 9 PM (posted every 15 to 30 min, the app keeps Passio's 15 min trips, the logged weekday buses came every
+30).
+
+Status: **fixed** (the app's schedule data, 664aeb96; the route page layout in progress), item 5 **watch**.
 
 ### DC-033 arrivals.csv's first rotation (40 MB, about Dec 8 to 10) would have relabeled every bus change and cut the weekly findings and learned.json to the rows since the rotation (fixed before it happened)
 
