@@ -772,8 +772,8 @@ public enum RouteText {
     /// hour then its departures as minutes, a window with a posted pace but no set times as ONE row of its own ("4:00 to
     /// 9:00 PM" "Every 15 to 30 min, no set times"; `Schedule.timesRows`), never Passio's minutes. On today's tab the
     /// current hour ("Now") and the next bus ("Next"), with the line above the table: "Now: Every 15 to 30 min, no set
-    /// times" inside such a window, before one "Buses from 4:00 PM, every 15 to 30 min, no set times" (and no Next mark on
-    /// the set time after it), else "Next scheduled bus 9:30 PM" or "No more scheduled buses today."; "" on other tabs.
+    /// times" inside such a window, before one "Buses from 4:00 PM, every 15 to 30 min, no set times" (in both, no Next
+    /// mark on the set time after it), else "Next scheduled bus 9:30 PM" or "No more scheduled buses today."; "" on other tabs.
     public static func timesTable(_ tab: Schedule.DayTab, deps: [Int]? = nil, posted: Schedule.Posted? = nil, now: Double, h24: Bool,
                                   clock: (Int) -> String = { TimeFmt.clockOfDay($0) }) -> (line: String, rows: [TimesRow]) {
         let deps = deps ?? Schedule.departures(tab.day)
@@ -786,9 +786,10 @@ public enum RouteText {
             next = Schedule.nextDeparture(listed, now: nm)
             let notes = entries.compactMap(\.noteWindow)
             // before a window with no set times (North at 2 PM: 4 to 9 PM every 15 to 30 min) the next bus is in it, not
-            // at the first set time after it (9:00 PM)
+            // at the first set time after it (9:00 PM); inside one too. The Next mark only goes with "Next scheduled bus"
             let ahead = notes.first { w in w.from > nm && (next.map { w.from < $0 } ?? true) }
-            if let w = notes.first(where: { nm >= $0.from && nm < $0.to }) {
+            let inside = notes.first(where: { nm >= $0.from && nm < $0.to })
+            if let w = inside {
                 line = "Now: " + Schedule.untimedText(w)
             } else if let a = ahead {
                 let t = Schedule.untimedText(a)
@@ -796,7 +797,7 @@ public enum RouteText {
             } else {
                 line = next.map { "Next scheduled bus " + clock($0) } ?? "No more scheduled buses today."
             }
-            if ahead != nil { next = nil }
+            if ahead != nil || inside != nil { next = nil }
         }
         let rows = entries.map { e -> TimesRow in
             switch e {
