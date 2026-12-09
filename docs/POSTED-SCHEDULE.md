@@ -37,7 +37,8 @@ be confirmed from the data; those rows rest on the posted page.
 | Red Line/Arts Block | Mon to Fri, 6:30 AM to 9 PM, every 10 to 20 min | the same | consistent | "6:30 AM to 9:00 PM" (the posted hours) |
 | Regents Express | Mon to Fri, 5:20 to 9 PM, last run 8:40 PM | the same | consistent | unchanged |
 
-Move In Charter is not on the posted page and did not run; it is left as Passio has it.
+Move In Charter is not on the posted page and did not run; it is left as Passio has it. The page also lists a Gleacher
+Express that Passio does not run, so the app has no such line.
 
 What the build changed on Dec 8's timetable (`python tools/build_gtfs.py --posted` prints one line per route): North
 13 trips dropped, South 23, East 13, Central 4 dropped and 1 added, 53rd Street Express 1 dropped and 1 cut, Drexel 1,
