@@ -208,8 +208,9 @@ export function renderService(state, rid, now) {
 const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-12-08" -> "Dec 8, 2026" (the posted schedule's check date). */
 function isoText(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
-  return m ? `${MONTH[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "")), mo = m ? Number(m[2]) : 0, d = m ? Number(m[3]) : 0;
+  // no date rather than "undefined 8, 2026" for a month 00 or 13 (iOS shows none either)
+  return mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? `${MONTH[mo - 1]} ${d}, ${m[1]}` : "";
 }
 /** The posted schedule's own page, only when it is the University's (a link never comes from anywhere else). */
 const POSTED_PAGE = /^https:\/\/safety-security\.uchicago\.edu\/[\w\-./]*$/;

@@ -63,6 +63,8 @@ test("posted: the source line and the disclaimer say where the schedule comes fr
   const bad = sourceFoot({ posted: { source: "https://evil.example/x", checked: "soon" } }, p);
   ok(!bad.includes("<a") && !bad.includes("checked"), "any other address: no link; a bad date: none shown");
   ok(!sourceFoot({ posted: { source: 'https://safety-security.uchicago.edu/"><img>', checked: "" } }, p).includes("<a"), "no markup through the address");
+  for (const checked of ["2026-13-08", "2026-00-08", "2026-12-00"])
+    ok(!/undefined|checked/.test(sourceFoot({ posted: { source: "https://safety-security.uchicago.edu/x", checked } }, p)), `${checked}: no date at all, never "undefined"`);
   eq(sourceFoot({}, null), "Hours and bus counts come from the official published schedule. Live service may differ.");
   eq(headwayNote("Harper Court", true), "Posted schedule, times at Harper Court. Buses often don't keep to this schedule, so go by the live times when buses are running.");
   ok(!/[–—]/.test(good + bad), "no dash characters");
