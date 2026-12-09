@@ -1980,7 +1980,9 @@ sb-v2-97).
   - planner headways.
 
   `hoursKey` reads `listed` too, so idle.json and service_seen.json, keyed by Passio's hours, keep applying.
-  sw `sb-v2-161`.
+  sw `sb-v2-161`. A day only the posted schedule removes (the South Loop Shuttle's academic breaks) carries Passio's
+  hours that date as the exception's `listed` (build_gtfs `posted_service`), and both read it, so on a break night
+  riders see no service while a reporting bus is treated as before (sw `sb-v2-165`).
 - **Keeping it right.** `.github/workflows/posted-check.yml` runs `tools/check_posted.py` every Monday: each route's
   listing and final-departure sentence must still be on the page word for word, and the page must still list 15 UGo
   shuttles. A failed run means the page changed; `python tools/monitor.py status` prints the last result (line
