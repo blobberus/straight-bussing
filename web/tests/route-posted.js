@@ -48,6 +48,10 @@ test("posted: the times table lists set times only; a window with a posted pace 
   eq(untimedText({ every: 25, max: null }), "About every 25 min, no set times");
   const red = postedOf(svc({ hours: [["06:30", "21:00"]], windows: [{ from: "06:30", to: "21:00", every: [10, 20] }] }), "N");
   eq(timesRows(red, [390, 400, 1260]).map((r) => !!r.note), [true], "the last departure at the end of the only window stays inside it");
+  eq(timesRows(red, [390, 400, 1268]).map((r) => !!r.note), [true], "a departure after the posted end (the Red Line's 9:08 PM at its stop) is the last window's tail, not a set time");
+  eq(timesRows(red, [385, 400]).map((r) => !!r.note), [true], "one before the posted start belongs to the first window");
+  eq(timesRows(p, [...NIGHT_DEPS, 1445]).slice(-1).map((r) => `${r.h}: ${r.times.join(",")}`), ["24: 1445"],
+    "after the end of a window with set times it is still listed (a set-time trip reaching the stop late)");
   eq(timesRows(null, [420, 450]).map((r) => r.h), [7], "no posted schedule: every departure by hour (hourRows)");
 });
 

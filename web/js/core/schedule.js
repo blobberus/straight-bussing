@@ -625,8 +625,15 @@ export function untimedWindows(posted) {
  */
 export function timesRows(posted, deps) {
   const un = untimedWindows(posted), out = [], shown = new Set();
-  // a departure at a window's end belongs to the window after it (9:00 PM starts "every 30 min"), unless none follows
-  const inside = (m) => un.find((w) => m >= w.from && (m < w.to || (m === w.to && !posted.windows.some((x) => x !== w && x.from === w.to)))) || null;
+  // a departure at a window's end belongs to the window after it (9:00 PM starts "every 30 min"), unless none follows;
+  // one before the first window or after the last (the reference stop is not the posted start, or the last trip's
+  // tail: the Red Line's 9:08 PM at its reference stop, posted to 9:00 PM) belongs to that first or last window
+  const ws = posted ? posted.windows : [], first = ws[0], end = ws[ws.length - 1];
+  const inside = (m) => {
+    const w = first && m < first.from ? first : end && m > end.to ? end : null;
+    if (w) return un.includes(w) ? w : null;
+    return un.find((x) => m >= x.from && (m < x.to || (m === x.to && !ws.some((y) => y !== x && y.from === x.to)))) || null;
+  };
   const d = [...new Set((Array.isArray(deps) ? deps : []).filter((x) => Number.isInteger(x) && x >= 0))].sort((a, b) => a - b);
   for (const m of d) {
     const w = inside(m);
