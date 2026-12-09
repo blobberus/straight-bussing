@@ -3,9 +3,10 @@ import StraightBussingKit
 
 /// Route detail (ui/views/route.js): status + today's hours (calendar exceptions named), where each bus is in
 /// words, the stop timeline in travel order with the next ETA per stop, "Bus N heading here" pills, direction
-/// chevrons and the buses on the rail, the loop note, then "Hours & service" from the official schedule (week,
-/// schedule changes incl. this route's service alerts, scheduled buses by hour). While the route is closed (Kit
-/// `RouteText.closed`: no bus running and not scheduled now) "Hours & service" comes before the stops (owner 2026-10-27,
+/// chevrons and the buses on the rail, the loop note, then "Schedule" read like the University's posted schedule
+/// (`RouteScheduleView`: schedule changes incl. this route's service alerts, the week, how often, the last bus, all
+/// times, scheduled buses by hour). While the route is closed (Kit
+/// `RouteText.closed`: no bus running and not scheduled now) the Schedule comes before the stops (owner 2026-10-27,
 /// web route.js routeClosed) and before the no-bus help numbers (owner 2026-10-29); open routes keep the help first.
 /// Two or more buses are "Bus 1", "Bus 2" (Kit `BusNumbers`, owner 2026-10-30, web core/busnum.js): tapping a bus here
 /// (or See the whole route in its bus menu) picks it and each station shows that bus's own time ("Showing Bus 2's
@@ -288,22 +289,23 @@ struct RouteDetailView: View {
     }
 }
 
-/// "Hours & service" from the official schedule. Its calendar maths (week summary, changes in the next 30 days,
-/// scheduled buses by hour) depends only on the route, the local date and the route's alerts, so the view is
-/// equatable on those and is not rebuilt on every live poll or clock tick.
+/// "Schedule" (owner 2026-12-08: "the bus schedules especially 53st are laid out in a confusing way. They are also not
+/// following the posted proper schedule on the UChicago bus schedule."; web route.js renderService): read like the
+/// University's posted schedule. This route's alerts and calendar changes first (they change everything below), then one
+/// card (`ScheduleCardSection`: the week's hours, day tabs, how often with the time range first, the last bus, Show all
+/// times, the disclaimer) and the bars for the same day, then "No schedule changes in the next 30 days." and where it all
+/// comes from (`RouteText.sourceFoot`). The calendar maths depends only on the route, the local date and the route's
+/// alerts, so the view is equatable on those and is not rebuilt on every live poll or clock tick (the card ticks itself).
 struct RouteScheduleView: View, Equatable {
     @Environment(AppModel.self) private var model
     let rid: String
     let day: String
-    /// A time on `day` (used for the 30-day window and the weekday).
+    /// A time on `day` (used for the 30-day window).
     let t: Double
     /// This route's active service alerts (shown under "Schedule changes").
     let alertIds: [String]
     /// `AppModel.staticVersion`: a newer schedule downloaded while this page is open redraws it.
     var version = 0
-    /// The count above each bar of "Scheduled buses by hour" (web route.css .r-barn): the caption size, growing with Dynamic
-    /// Type up to 16 pt; on a dense day (more than 14 hours) up to 11 pt; shrunk to fit a bar on the smallest iPhone.
-    @ScaledMetric(relativeTo: .caption) private var countSize: CGFloat = 12
 
     nonisolated static func == (a: RouteScheduleView, b: RouteScheduleView) -> Bool {
         a.rid == b.rid && a.day == b.day && a.alertIds == b.alertIds && a.version == b.version
@@ -312,24 +314,10 @@ struct RouteScheduleView: View, Equatable {
     var body: some View { service(model.staticData.service) }
 
     @ViewBuilder func service(_ svc: ServiceData) -> some View {
-        let week = Schedule.weekSummary(svc, rid)
         let alerts = model.alerts.filter { alertIds.contains($0.id) }
         let has = Schedule.routeService(svc, rid) != nil
         if has || !alerts.isEmpty {
-            SectionTitle(text: "Hours & service")
-            if !week.isEmpty {
-                Card {
-                    ForEach(week, id: \.days) { w in
-                        HStack {
-                            Text(w.days).font(.subheadline.weight(.semibold))
-                            Spacer()
-                            Text(w.label).font(.subheadline).foregroundStyle(Palette.text2).multilineTextAlignment(.trailing)
-                        }
-                        .frame(minHeight: 36)
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
+            SectionTitle(text: "Schedule")
             let changes = Schedule.upcomingChanges(svc, rid, t)
             if !changes.isEmpty || !alerts.isEmpty {
                 Text("Schedule changes").font(.subheadline.weight(.semibold)).padding(.top, 4).accessibilityAddTraits(.isHeader)
@@ -350,34 +338,141 @@ struct RouteScheduleView: View, Equatable {
                             .accessibilityElement(children: .combine)
                     }
                 }
-            } else if has {
-                Text("No schedule changes in the next 30 days.").font(.footnote).foregroundStyle(Palette.text2)
             }
-            busesChart(svc)
-            headways(svc)
             if has {
-                Text("Hours and bus counts come from the official published schedule. Live service may differ.")
-                    .font(.caption).foregroundStyle(Palette.text2)
+                ScheduleCardSection(svc: svc, rid: rid, stops: model.staticData.stops).id(rid)   // a new route page starts collapsed
+                if changes.isEmpty {
+                    Text("No schedule changes in the next 30 days.").font(.footnote).foregroundStyle(Palette.text2)
+                }
+                ScheduleSourceFoot(foot: RouteText.sourceFoot(svc, posted: Schedule.postedOf(svc, rid)))
+            }
+        }
+    }
+}
+
+/// The Schedule card (Kit `RouteText.scheduleCard`, web route.js renderPlan) and the bars for its day: the week's hours
+/// ("Mon-Fri 7:00 AM to 6:00 PM", "Sat-Sun No service"), day tabs only for days with service (a segmented Picker; today's
+/// selected), "How often, today" with one row per range, the time range first, "Last bus 6:00 PM from Harper Court (NE
+/// Corner)", "Show all times" (a DisclosureGroup, collapsed on every visit, never saved; not offered where the University
+/// posts no set times) with the times table, the disclaimer; then "Scheduled buses by hour" for the same day. The clock
+/// ticks every minute so "Now" and "Next" stay current.
+struct ScheduleCardSection: View {
+    let svc: ServiceData
+    let rid: String
+    let stops: [String: Stop]
+    @State private var tabId: String?
+    @State private var open = false
+
+    var body: some View {
+        TimelineView(.everyMinute) { ctx in
+            let now = ctx.date.timeIntervalSince1970
+            if let card = RouteText.scheduleCard(svc, rid: rid, now: now, tabId: tabId, stops: stops) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !card.week.isEmpty || card.plan != nil {
+                        Card { cardBody(card, now: now) }
+                    }
+                    if !card.bars.isEmpty { BusesByHourChart(when: card.barsWhen, list: card.bars) }
+                }
             }
         }
     }
 
-    /// "Schedule by hour" (owner 2026-11-09: "Every 30 minutes between x times", under the bus counts; web route.js
-    /// renderHeadways): how often the timetable sends a bus on the bars' day, one row per range, then the disclaimer.
-    /// Times follow the phone's 12 / 24 hour setting; each row is one VoiceOver element.
-    @ViewBuilder func headways(_ svc: ServiceData) -> some View {
-        HeadwaySection(svc: svc, rid: rid, stops: model.staticData.stops).id(rid)   // a new route page starts collapsed
+    @ViewBuilder func cardBody(_ card: RouteText.ScheduleCard, now: Double) -> some View {
+        ForEach(Array(card.week.enumerated()), id: \.offset) { item in
+            if item.offset > 0 { Divider() }
+            HStack(alignment: .firstTextBaseline) {
+                Text(item.element.days).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 8)
+                Text(item.element.label).font(.subheadline).foregroundStyle(Palette.text2).multilineTextAlignment(.trailing)
+            }
+            .frame(minHeight: 36)
+            .accessibilityElement(children: .combine)
+        }
+        if let p = card.plan, let v = card.view {
+            if !card.week.isEmpty { Divider() }
+            if v.tabs.count > 1 {
+                Picker("Timetable day", selection: Binding(get: { v.tab.id }, set: { tabId = $0 })) {
+                    ForEach(v.tabs, id: \.id) { tab in Text(tab.label).tag(tab.id) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.vertical, 8)
+            }
+            Text(p.title).font(.footnote.weight(.semibold)).foregroundStyle(Palette.text2)
+                .padding(.top, v.tabs.count > 1 ? 2 : 10).accessibilityAddTraits(.isHeader)
+            if !p.dayNote.isEmpty {
+                Text(p.dayNote).font(.footnote.weight(.semibold)).foregroundStyle(Palette.text).padding(.top, 4)
+            }
+            ForEach(Array(p.lines.enumerated()), id: \.offset) { item in
+                if item.offset > 0 { Divider() }
+                HeadwayRow(line: item.element)
+            }
+            if !p.last.isEmpty {
+                Divider()
+                Text(p.last).font(.subheadline).foregroundStyle(Palette.text).frame(minHeight: 36, alignment: .leading)
+            }
+            if p.showTimes {
+                Divider()
+                DisclosureGroup(isExpanded: $open) {
+                    TimesTableView(table: RouteText.timesTable(p.timesTab, deps: p.deps, posted: p.posted, now: now, h24: TimeFmt.uses24Hour()),
+                                   stop: p.stop)
+                } label: {
+                    Text(open ? "Hide times" : "Show all times").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accent)
+                        .frame(minHeight: 44, alignment: .leading)
+                }
+                .tint(Palette.accent)
+            }
+            Divider()
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "info.circle").font(.footnote).foregroundStyle(Palette.text2).accessibilityHidden(true)
+                Text(p.disclaimer).font(.footnote).foregroundStyle(Palette.text2).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 8)
+        }
     }
+}
 
-    @ViewBuilder func busesChart(_ svc: ServiceData) -> some View {
-        if let chart = RouteText.busesChart(svc, rid: rid, now: t) {
-            let list = chart.list
-            let maxN = max(1, list.map(\.buses).max() ?? 1)
-            let first = list[0].hour
-            let span = (list[list.count - 1].hour - first + 24) % 24 + 1
-            let by = Dictionary(list.map { ($0.hour, $0.buses) }, uniquingKeysWith: { a, _ in a })
-            let bars = (0..<span).map { i -> (hour: Int, buses: Int) in let h = (first + i) % 24; return (h, by[h] ?? 0) }
-            SectionTitle(text: "Scheduled buses by hour, \(chart.when)")
+/// One "How often" row (web route.js .r-frow): the time range first on the leading side ("7:00 to 8:00 AM", tabular
+/// figures), how often trailing in semibold ("Every 30 min"); at accessibility text sizes how often moves under the time.
+/// VoiceOver reads one sentence ("Every 30 minutes, 7:00 to 8:00 AM").
+struct HeadwayRow: View {
+    let line: Schedule.HeadwayLine
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let quiet = line.text == "No service"   // the words say it; no color of its own
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        layout {
+            Text(line.when).font(.subheadline).monospacedDigit().foregroundStyle(Palette.text)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+            Text(line.text).font(.subheadline.weight(quiet ? .regular : .semibold))
+                .foregroundStyle(quiet ? Palette.text2 : Palette.text)
+                .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+        }
+        .frame(minHeight: 36)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(line.say)
+    }
+}
+
+/// "Scheduled buses by hour, <day>" (web route.js renderBuses): a bar per hour with its count above it (0 muted), the
+/// hours under every third bar, then one line per group of hours for VoiceOver and for reading. The bars are decorative.
+struct BusesByHourChart: View {
+    let when: String
+    let list: [Schedule.HourCount]
+    /// The count above each bar of "Scheduled buses by hour" (web route.css .r-barn): the caption size, growing with Dynamic
+    /// Type up to 16 pt; on a dense day (more than 14 hours) up to 11 pt; shrunk to fit a bar on the smallest iPhone.
+    @ScaledMetric(relativeTo: .caption) private var countSize: CGFloat = 12
+
+    var body: some View {
+        let maxN = max(1, list.map(\.buses).max() ?? 1)
+        let first = list[0].hour
+        let span = (list[list.count - 1].hour - first + 24) % 24 + 1
+        let by = Dictionary(list.map { ($0.hour, $0.buses) }, uniquingKeysWith: { a, _ in a })
+        let bars = (0..<span).map { i -> (hour: Int, buses: Int) in let h = (first + i) % 24; return (h, by[h] ?? 0) }
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(text: "Scheduled buses by hour, \(when)")
             Card {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .bottom, spacing: 3) {
@@ -407,92 +502,32 @@ struct RouteScheduleView: View, Equatable {
     }
 }
 
-/// One "Schedule by hour" row: how often on the leading side, the times trailing in tabular figures; at accessibility
-/// text sizes the times move under the words. VoiceOver reads one sentence ("Every 30 minutes, 7:00 to 10:00 AM").
-struct HeadwayRow: View {
-    let line: Schedule.HeadwayLine
-    @Environment(\.dynamicTypeSize) private var typeSize
+/// The Schedule section's last line (Kit `RouteText.sourceFoot`): where the hours and how often come from. "posted
+/// schedule" links to the University's page, and only to it (the Kit checks the address), in the accent color and bold
+/// so it does not rest on color alone; VoiceOver offers it as a link.
+struct ScheduleSourceFoot: View {
+    let foot: RouteText.SourceFoot
 
     var body: some View {
-        let quiet = line.text == "No service"   // the words say it; no color of its own
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-        layout {
-            Text(line.text).font(.subheadline.weight(quiet ? .regular : .semibold))
-                .foregroundStyle(quiet ? Palette.text2 : Palette.text)
-            if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            Text(line.when).font(.subheadline).monospacedDigit().foregroundStyle(Palette.text2)
-                .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
-        }
-        .frame(minHeight: 36)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(line.say)
+        Text(attributed).font(.caption).foregroundStyle(Palette.text2).tint(Palette.accent)
+            .fixedSize(horizontal: false, vertical: true)
     }
-}
 
-/// "Schedule by hour" (owner 2026-11-09; web route.js renderHeadways): day tabs by the data (a segmented Picker; today's
-/// selected), the selected day's ranges or "No service" with the next day with service, "Show all times" (a
-/// DisclosureGroup, collapsed on every visit, never saved) with the times table, then the disclaimer. The clock ticks
-/// every minute so "Now" and "Next" stay current; VoiceOver hears the current hour as "now" and the next bus as "next".
-struct HeadwaySection: View {
-    let svc: ServiceData
-    let rid: String
-    let stops: [String: Stop]
-    @State private var tabId: String?
-    @State private var open = false
-
-    var body: some View {
-        TimelineView(.everyMinute) { ctx in
-            let now = ctx.date.timeIntervalSince1970
-            if let card = RouteText.headwayCard(svc, rid: rid, now: now, tabId: tabId, stops: stops) {
-                SectionTitle(text: "Schedule by hour, \(card.when)")
-                Card {
-                    if card.tabs.count > 1 {
-                        Picker("Timetable day", selection: Binding(get: { card.tab.id }, set: { tabId = $0 })) {
-                            ForEach(card.tabs, id: \.id) { tab in Text(tab.label).tag(tab.id) }
-                        }
-                        .pickerStyle(.segmented)
-                        .padding(.vertical, 8)
-                    }
-                    if !card.tab.note.isEmpty {
-                        Text(card.tab.note).font(.footnote.weight(.semibold)).foregroundStyle(Palette.text).padding(.top, 4)
-                    }
-                    if let none = card.noService {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("No service").font(.subheadline).foregroundStyle(Palette.text2)
-                            Spacer(minLength: 8)
-                            Text(none).font(.subheadline).foregroundStyle(Palette.text2).multilineTextAlignment(.trailing)
-                        }
-                        .frame(minHeight: 36)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(none.isEmpty ? "No service" : "No service. \(none)")
-                    } else {
-                        ForEach(Array(card.lines.enumerated()), id: \.offset) { item in HeadwayRow(line: item.element) }
-                        Divider()
-                        DisclosureGroup(isExpanded: $open) {
-                            TimesTableView(table: RouteText.timesTable(card.tab, now: now, h24: TimeFmt.uses24Hour()), stop: card.stop)
-                        } label: {
-                            Text(open ? "Hide times" : "Show all times").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.accent)
-                                .frame(minHeight: 44, alignment: .leading)
-                        }
-                        .tint(Palette.accent)
-                    }
-                    Divider()
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: "info.circle").font(.footnote).foregroundStyle(Palette.text2).accessibilityHidden(true)
-                        Text(card.disclaimer).font(.footnote).foregroundStyle(Palette.text2).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.vertical, 8)
-                }
-            }
+    var attributed: AttributedString {
+        var a = AttributedString(foot.text)
+        if let url = foot.url, !foot.linkText.isEmpty, let r = a.range(of: foot.linkText) {
+            a[r].link = url
+            a[r].inlinePresentationIntent = .stronglyEmphasized
         }
+        return a
     }
 }
 
 /// The expanded times table (web route.js timesTable): one row per hour, the hour then its departures as minutes
 /// (":00  :30"); today's current hour on the tint background with "Now" under it, the next bus in bold with "Next"
-/// (words, not color alone). One VoiceOver element per row ("10 AM, now. 10:00 AM, 10:15 AM, next, 10:30 AM").
+/// (words, not color alone). One VoiceOver element per row ("10 AM, now. 10:00 AM, 10:15 AM, next, 10:30 AM"). A window
+/// the University posts no set times for is one row of its own ("4:00 to 9:00 PM" "Every 15 to 30 min, no set times";
+/// Kit `Schedule.timesRows`), never Passio's minutes.
 struct TimesTableView: View {
     let table: (line: String, rows: [RouteText.TimesRow])
     let stop: String
@@ -503,17 +538,22 @@ struct TimesTableView: View {
             if !table.line.isEmpty {
                 Text(table.line).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.text).padding(.bottom, 6)
             }
-            ForEach(table.rows, id: \.h) { row in
+            ForEach(table.rows, id: \.id) { row in
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                     : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
                 layout {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(row.hour).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Palette.text)
+                        Text(row.hour).font(.subheadline.weight(row.untimed == nil ? .semibold : .regular)).monospacedDigit()
+                            .foregroundStyle(Palette.text).fixedSize(horizontal: false, vertical: true)
                         if row.now { Text("Now").font(.caption.weight(.semibold)).foregroundStyle(Palette.accent) }
                     }
-                    .frame(minWidth: typeSize.isAccessibilitySize ? nil : 56, alignment: .leading)
-                    minutes(row).font(.subheadline).monospacedDigit().foregroundStyle(Palette.text2)
+                    .frame(minWidth: typeSize.isAccessibilitySize || row.untimed != nil ? nil : 56, alignment: .leading)
+                    if let untimed = row.untimed {
+                        Text(untimed).font(.subheadline).foregroundStyle(Palette.text2).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        minutes(row).font(.subheadline).monospacedDigit().foregroundStyle(Palette.text2)
+                    }
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 }
                 .padding(.vertical, 6)

@@ -804,32 +804,3 @@ extension Custom {
         return "My route \(n)"
     }
 }
-
-// The route page's previous card (until the App's RouteDetailView moves to `scheduleCard` in the next commit).
-extension RouteText {
-    public static func busesChart(_ svc: ServiceData, rid: String, now: Double) -> (when: String, list: [Schedule.HourCount])? {
-        guard let day = Schedule.scheduleDay(svc, rid, now) else { return nil }
-        return busesChart(day.day, when: day.today ? (day.yesterday ? Schedule.dayName[day.key] ?? day.key : "today") : (Schedule.dayName[day.key] ?? day.key) + "s")
-    }
-    public struct HeadwayCard: Sendable {
-        public var when: String
-        public var tabs: [Schedule.DayTab]
-        public var tab: Schedule.DayTab
-        public var lines: [Schedule.HeadwayLine]
-        public var noService: String?
-        public var disclaimer: String
-        public var stop: String
-    }
-    public static func headwayCard(_ svc: ServiceData, rid: String, now: Double, tabId: String?, stops: [String: Stop],
-                                   clock: (Int) -> String = { TimeFmt.clockOfDay($0) }) -> HeadwayCard? {
-        guard let t = Schedule.scheduleTabs(svc, rid, now) else { return nil }
-        let days = Schedule.routeService(svc, rid)?.days.values.map { $0 } ?? []
-        guard days.contains(where: { !Schedule.departures($0).isEmpty }) || t.tabs.contains(where: { !Schedule.departures($0.day).isEmpty }) else { return nil }
-        let tab = t.tabs.first { $0.id == tabId } ?? t.tabs.first { $0.id == t.selected } ?? t.tabs[0]
-        let segs = Schedule.hourlyHeadways(Schedule.departures(tab.day))
-        let at = Schedule.routeService(svc, rid)?.at.flatMap { stops[$0]?.name } ?? ""
-        let none: String? = segs.isEmpty ? (tab.next.map { "Next service " + (Schedule.dayName[$0] ?? $0) } ?? "") : nil
-        return HeadwayCard(when: tabWhen(tab, key: t.key), tabs: t.tabs, tab: tab, lines: segs.map { Schedule.headwayLine($0, clock: clock) },
-                           noService: none, disclaimer: headwayNote(at), stop: at)
-    }
-}
