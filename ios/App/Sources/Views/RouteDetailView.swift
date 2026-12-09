@@ -57,6 +57,9 @@ struct RouteDetailView: View {
         let closed = RouteText.closed(running: n, service: svc, rid: rid, now: model.now)
         let cells = model.liveLoaded && !ids.isEmpty ? stationCells(ids: ids, pick: sel) : []
         let kinds = Set(cells.compactMap { c in c.shown.flatMap { w in c.row.map { w.far ? "far" : $0.kind.rawValue } } })
+        // no live bus: where the timetable puts its buses, so the stations' jumping Scheduled times make sense (Kit
+        // RouteText.schedGhosts, owner 2026-12-08); never while a live bus is on the route
+        let ghosts = spots.isEmpty ? RouteText.schedGhosts(cells.map(\.row), loop: loop) : []
         let schedule = RouteScheduleView(rid: rid, day: Self.localDay(model.now), t: model.now, alertIds: routeAlerts.map(\.id),
                                          version: model.staticVersion).equatable()
         return ScrollView {
@@ -145,8 +148,24 @@ struct RouteDetailView: View {
                         }
                         Text(BusNumbers.countNote).font(.footnote).foregroundStyle(Palette.text2)
                     }
+                    if !ghosts.isEmpty {
+                        // "Scheduled bus between X and Y, not live": plain text in the bus list's place (nothing to pick)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(ghosts, id: \.self) { i in
+                                HStack(alignment: .center, spacing: 6) {
+                                    ScheduledBusDot(color: Color(hex: r.color)).accessibilityHidden(true)
+                                    Text(RouteText.ghostText(stopName(ids[i]), stopName(ids[(i + 1) % ids.count])))
+                                        .font(.footnote).foregroundStyle(Palette.text2).multilineTextAlignment(.leading)
+                                    Spacer(minLength: 0)
+                                }
+                                .frame(minHeight: 44)
+                            }
+                        }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(RouteText.ghostListLabel)
+                    }
                     SectionTitle(text: "Stops")
-                    Card { stopTimeline(ids: ids, loop: loop, spots: spots, color: Color(hex: r.color), route: r, pick: sel, cells: cells) }
+                    Card { stopTimeline(ids: ids, loop: loop, spots: spots, color: Color(hex: r.color), route: r, pick: sel, cells: cells, ghosts: Set(ghosts)) }
                     if loop, let first = ids.first {
                         Label("Loop: continues to \(model.staticData.stops[first]?.name ?? first)", systemImage: "arrow.triangle.2.circlepath")
                             .font(.footnote).foregroundStyle(Palette.text2)
@@ -214,9 +233,13 @@ struct RouteDetailView: View {
         return (sub, say)
     }
 
-    /// `pick`: the picked bus (key + name); each station then shows only its own time. `cells`: `stationCells`.
+    /// A stop's name, else its id.
+    func stopName(_ id: String) -> String { model.staticData.stops[id]?.name ?? id }
+
+    /// `pick`: the picked bus (key + name); each station then shows only its own time. `cells`: `stationCells`. `ghosts`:
+    /// rows with the timetable's bus after them (`RouteText.schedGhosts`): a dashed clock marker on the rail.
     func stopTimeline(ids: [String], loop: Bool, spots: [RouteText.BusSpot], color: Color, route: Route,
-                      pick: (vid: String, name: String)? = nil, cells: [StationCell] = []) -> some View {
+                      pick: (vid: String, name: String)? = nil, cells: [StationCell] = [], ghosts: Set<Int> = []) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(ids.enumerated()), id: \.offset) { item in
                 let i = item.offset, id = item.element
@@ -243,6 +266,10 @@ struct RouteDetailView: View {
                             BusRailMarker(route: route, label: b.element.label).fixedSize()
                                 .opacity(b.element.stale ? 0.55 : 1)
                                 .offset(y: b.element.prev == nil ? 2 : rowH / 2 + CGFloat(b.element.frac) * rowH - 12)
+                        }
+                        if ghosts.contains(i) {
+                            // between this station and the next (on a loop's last row: on its way back to the first)
+                            ScheduledRailMarker(color: color).fixedSize().offset(y: (last ? rowH * 0.75 : rowH) - 11)
                         }
                     }
                     .frame(width: 40, height: rowH)
@@ -580,5 +607,31 @@ struct TimesTableView: View {
             }
         }
         return out
+    }
+}
+
+/// Where the timetable puts a bus on the rail (Kit `RouteText.schedGhosts`, web route.css .r-bus.is-sched): a dashed
+/// outline in the route's color with a small clock, never a filled bus (no live bus is there). Decorative: the list above
+/// the stops says it.
+struct ScheduledRailMarker: View {
+    let color: Color
+    var body: some View {
+        Image(systemName: "clock").font(.system(size: 10, weight: .semibold)).foregroundStyle(Palette.text2)
+            .frame(minWidth: 20, minHeight: 20).padding(.horizontal, 2)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.tag, style: .continuous)
+                .strokeBorder(color, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])))
+    }
+}
+
+/// The leading mark of a "Scheduled bus between X and Y, not live" row (web .r-dot.is-sched): a dashed outline square in
+/// the route's color, where a live bus row has a filled bus.
+struct ScheduledBusDot: View {
+    let color: Color
+    @ScaledMetric(relativeTo: .footnote) private var size: CGFloat = 10
+    var body: some View {
+        RoundedRectangle(cornerRadius: 2, style: .continuous)
+            .strokeBorder(color, style: StrokeStyle(lineWidth: 1.5, dash: [2, 1.5]))
+            .frame(width: size, height: size)
     }
 }
