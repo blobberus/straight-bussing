@@ -43,12 +43,13 @@
 .r-bus.is-stale { opacity: .55; outline: 2px dashed var(--label-2); outline-offset: 1px; }
 .r-loop { margin: 0 0 var(--s-3) var(--inset-content); }
 
-/* hours & service */
+/* Schedule (owner 2026-12-08: read like the University's posted schedule): changes, then one card (week, how often,
+   last bus, all times, disclaimer), then the bars, then where it comes from */
 .r-svc { margin-top: var(--s-6); }
 .r-h { margin: 0 0 var(--s-2); padding: 0 var(--s-1); font: var(--t-hero-title); color: var(--label); }
-.r-stops-h { margin-top: var(--s-6); }   /* closed route: the stops heading under Hours & service */
+.r-stops-h { margin-top: var(--s-6); }   /* closed route: the stops heading under the Schedule */
 .r-h3 { margin: var(--s-6) 0 var(--s-2); padding: 0 var(--inset-content); font: var(--t-section); color: var(--label-2); }
-.r-week { margin: 0 0 var(--s-3); padding: var(--s-1) var(--inset-content); }
+.r-week { margin: 0; padding: 0; }   /* the card's first rows: the week's hours */
 .r-wrow { display: flex; gap: var(--s-3); padding: var(--s-3) 0; font: var(--t-row-detail); }
 .r-wrow + .r-wrow { border-top: .5px solid var(--separator); }
 .r-wrow dt { flex: 0 0 84px; font-weight: var(--w-semibold); color: var(--label); }
@@ -72,14 +73,18 @@
 .r-barh { position: absolute; left: -6px; bottom: -15px; font: var(--t-caption); font-weight: var(--w-regular); line-height: 1; color: var(--label-2); white-space: nowrap; }
 .r-bartext { margin: var(--s-3) 0 0; padding: 0; list-style: none; font: var(--t-footnote); }   /* one hour group per line */
 
-/* Schedule by hour (owner 2026-11-09): how often the timetable sends a bus, one range per row (how often on the left,
-   the times on the right, wrapping under at large text), then the disclaimer as the card's quiet last row */
+/* How often (owner 2026-11-09, 2026-12-08): one range per row, the time range first like the posted page and how often
+   on the right (wrapping under at large text), the last bus, then the disclaimer as the card's quiet last row */
 .r-freq { margin: 0 0 var(--s-3); padding: var(--s-1) var(--inset-content) 0; }
+.r-h4 { margin: 0; padding: var(--s-4) 0 0; border-top: .5px solid var(--separator); font: var(--t-footnote);
+  font-weight: var(--w-semibold); color: var(--label-2); }
+.r-ftabs + .r-h4 { border-top: 0; padding-top: var(--s-2); }
+.r-flast { margin: 0; padding: var(--s-3) 0; border-top: .5px solid var(--separator); font: var(--t-row-detail); color: var(--label); }
 .r-flist { list-style: none; margin: 0; padding: 0; }
 .r-frow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-3); padding: var(--s-3) 0; font: var(--t-row-detail); }
 .r-frow + .r-frow { border-top: .5px solid var(--separator); }
-.r-fk { font-weight: var(--w-semibold); color: var(--label); }
-.r-fw { margin-left: auto; color: var(--label-2); font-variant-numeric: tabular-nums; text-align: right; }
+.r-fw { color: var(--label); font-variant-numeric: tabular-nums; }
+.r-fk { margin-left: auto; font-weight: var(--w-semibold); color: var(--label); text-align: right; }
 .r-frow.is-none .r-fk { font-weight: var(--w-regular); color: var(--label-2); }   /* "No service": the words say it */
 .r-fnote { display: flex; align-items: flex-start; gap: var(--s-2); margin: 0; padding: var(--s-3) 0; border-top: .5px solid var(--separator);
   font: var(--t-footnote); color: var(--label-2); }
@@ -89,7 +94,7 @@
    day tabs (the shared segmented control), Show all times / Hide times (a 44 px text button, chevron turns), then one
    table row per hour: the hour, its departures as minutes. Today: the current hour's row tinted + "Now", the next bus
    outlined + "Next" (words and a shape, never color alone). */
-.r-ftabs { padding: var(--s-3) 0 var(--s-1); }
+.r-ftabs { padding: var(--s-3) 0 var(--s-1); border-top: .5px solid var(--separator); }
 .r-fday { margin: var(--s-2) 0 0; font: var(--t-footnote); font-weight: var(--w-semibold); color: var(--label); }
 .r-fmore { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--tap); margin: 0; padding: 0;
   border: 0; border-top: .5px solid var(--separator); background: none; color: var(--tint); font: var(--t-row-detail);
@@ -105,6 +110,7 @@
 .r-ftab tr + tr th, .r-ftab tr + tr td { border-top: .5px solid var(--separator); }
 .r-ftab th { width: 5.5em; padding-left: 0; font-weight: var(--w-semibold); color: var(--label); white-space: nowrap; }
 .r-ftab td { padding-right: 0; color: var(--label-2); }
+.r-ftab tr.is-untimed th { width: auto; white-space: normal; font-weight: var(--w-regular); color: var(--label); }   /* no set times posted */
 .r-tms { display: flex; flex-wrap: wrap; gap: 2px var(--s-3); }
 .r-tm { display: inline-flex; align-items: baseline; gap: var(--s-1); }
 .r-ftab tr.is-now th, .r-ftab tr.is-now td { background: var(--tint-bg); }
