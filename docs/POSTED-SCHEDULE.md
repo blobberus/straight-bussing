@@ -79,6 +79,11 @@ counts by hour, which are kept to the hours), and each route gets a `posted` blo
 
 ## Re-checking the page (every quarter, and after Passio changes its timetable)
 
+`.github/workflows/posted-check.yml` runs `python tools/check_posted.py` every Monday (and on changes to the file): it
+fails when a route's listing or final departure sentence is no longer on the page word for word (each route's `check`
+phrases), or when the page lists a different number of shuttles (`page_routes`). A failed run, a new quarter or a new
+Passio timetable means a full re-check:
+
 1. Open the page above. Compare each line's days, hours, frequency, set times and final departure with
    `data/posted_schedule.json` (its `listing` field holds the page's words as last read).
 2. Edit what changed and set `checked` to the date. A line the page adds needs its route id from `web/data/routes.json`
