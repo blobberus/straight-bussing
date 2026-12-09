@@ -10,7 +10,7 @@ import { operatingBuses } from '../js/core/operating.js';
 import { routeOrder } from '../js/core/notify.js';
 import { load, save, remove, useMemoryOverlay, memoryOverlay } from '../js/core/storage.js';
 
-const NIGHT = 1791702000;   // Sun 2026-10-11 2:00 AM Chicago: the night routes are scheduled
+const NIGHT = 1791693000;   // Sat 2026-10-10 11:30 PM Chicago: the night routes and the South Loop Shuttle are scheduled (posted: until 12 AM / 12:30 AM)
 let real = null;
 async function realState() {
   if (real) return real;

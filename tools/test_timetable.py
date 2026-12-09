@@ -127,9 +127,10 @@ def the_committed_file_is_small_and_matches_the_app_data():
             assert all(b >= a for a, b in zip(pt["t"], pt["t"][1:])), rid
             for sid, starts in pt["starts"].items():
                 assert sid in d["services"] and starts == sorted(starts), (rid, sid)
-    # the 53rd Street Express (Regenstein to Vue53, the long way around): 7:00 AM to 7:00 PM on weekdays
+    # the 53rd Street Express (Regenstein to Vue53, the long way around): 7:00 AM to the posted final 6:00 PM departure
+    # on weekdays (web/data is built with --posted: Passio's 7:00 PM trip never runs, data/posted_schedule.json)
     s53 = [x for pt in d["routes"]["4346"] for v in pt["starts"].values() for x in v]
-    assert min(s53) == 7 * 3600 and max(s53) == 19 * 3600, (min(s53), max(s53))
+    assert min(s53) == 7 * 3600 and max(s53) == 18 * 3600, (min(s53), max(s53))
 
 
 def main():
