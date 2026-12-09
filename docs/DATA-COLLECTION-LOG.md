@@ -130,8 +130,20 @@ University-honored holidays (posted no service; not applied: on Thanksgiving the
 Central 4 to 9 PM (posted every 15 to 30 min, the app keeps Passio's 15 min trips, the logged weekday buses came every
 30).
 
+**7. The first posted day, Tue Dec 8 (checked 9 PM, arrivals.csv's rotated part plus the live file, 4,016 rows).** Every
+line's logged arrivals fell inside its posted hours (10 min before to 20 min after) except two. The 53rd Street
+Express ran exactly the posted grid: 28 departures from Harper Court (NE Corner), 6:59 AM to 6:01 PM, every 30 then 15
+(8:00 to 10:30) then 30, first arrival 6:51 AM, last 6:06 PM, no 7 PM trip. Night lines through 8:40 PM (the evening
+was still running). Outside: Friend Center/Metra once at 4:46 AM (its 5 AM trip, early), and Apostolic 10:01 to 11:50
+AM (39 rows: bus 4313, 6 rows to 10:25, finishing its last run; bus 4538, 33 rows to 11:50, under Apostolic trip
+501436; 32 of the 39 from the GPS sweep or the transition pass): a bus Passio kept on the Apostolic label after the posted 9:50 AM
+final departure, DC-024's wrong-line labels, not service the posted schedule misses. Riders' hours are posted; the
+display rules keep Passio's listed hours (item 5), so such a bus is treated as before.
+
 Status: **fixed** (the app's schedule data, 664aeb96; the web route page 328a7be7 and 4247f4af; item 5 0bfce8c5 to
-69d362ed; iOS in progress). `.github/workflows/posted-check.yml` checks the page every Monday (tools/check_posted.py).
+69d362ed; iOS af55bce0 to cc67c46a, ios.yml 48209370299 green; route page follow-ups 7e2c8b1c to 506f95a5).
+`.github/workflows/posted-check.yml` checks the page every Monday (tools/check_posted.py), and `monitor.py status`
+prints its last result (7d1fdf3a).
 
 ### DC-033 arrivals.csv's first rotation (40 MB, about Dec 8 to 10) would have relabeled every bus change and cut the weekly findings and learned.json to the rows since the rotation (fixed before it happened); when it came (Dec 8) it broke the daily archive's arguments (fixed the same evening)
 
