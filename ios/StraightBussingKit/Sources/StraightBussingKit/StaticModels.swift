@@ -55,12 +55,18 @@ public struct ServiceDay: Codable, Hashable, Sendable {
     /// Departures at the route's reference stop (`RouteService.at`), delta coded service-day minutes: [first, gap, ...]
     /// (`Schedule.departures` decodes it). Junk here never costs the day: it decodes to nil.
     public var dep: [Int]?
+    /// Passio's own listed hours [['HH:MM','HH:MM']] where web/data follows the University's posted schedule and they
+    /// differ (tools/build_gtfs.py posted_service; the 53rd: posted 7:00 AM to 6:00 PM, listed 7:00 AM to 7:25 PM). Riders
+    /// read the posted hours (`spans`); the display rules tuned on Passio's hours read these (`Schedule.isListedNow`,
+    /// `Idle.hoursKey`). Junk here never costs the day: it decodes to nil.
+    public var listed: [[String]]?
     public init(first: String? = nil, last: String? = nil, trips: Int? = nil, buses: [Int]? = nil, spans: [[String]]? = nil,
-                dep: [Int]? = nil) {
+                dep: [Int]? = nil, listed: [[String]]? = nil) {
         self.first = first; self.last = last; self.trips = trips; self.buses = buses; self.spans = spans; self.dep = dep
+        self.listed = listed
     }
 
-    enum CodingKeys: String, CodingKey { case first, last, trips, buses, spans, dep }
+    enum CodingKeys: String, CodingKey { case first, last, trips, buses, spans, dep, listed }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -70,6 +76,7 @@ public struct ServiceDay: Codable, Hashable, Sendable {
         buses = try c.decodeIfPresent([Int].self, forKey: .buses)
         spans = try c.decodeIfPresent([[String]].self, forKey: .spans)
         dep = try? c.decodeIfPresent([Int].self, forKey: .dep)
+        listed = try? c.decodeIfPresent([[String]].self, forKey: .listed)
     }
 }
 
@@ -84,6 +91,88 @@ public struct ServiceException: Codable, Hashable, Sendable {
     }
 }
 
+/// The University's posted schedule of one route (service.json `routes[rid].posted`, written by
+/// tools/posted_schedule.py from data/posted_schedule.json; owner 2026-12-08), as the file has it. `Schedule.postedOf`
+/// cleans it (web core/schedule.js postedOf). Junk in it never costs the route: a bad block decodes to nil, a bad field
+/// to nil or empty, so an older service.json without it and a newer one with it both load.
+public struct PostedBlock: Codable, Hashable, Sendable {
+    /// How often in a window: one pace (`15`) or a posted range (`[15, 30]`); anything else decodes to nil.
+    public enum Every: Codable, Hashable, Sendable {
+        case one(Int)
+        case list([Int])
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let n = try? c.decode(Int.self) { self = .one(n) } else { self = .list(try c.decode([Int].self)) }
+        }
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.singleValueContainer()
+            switch self {
+            case .one(let n): try c.encode(n)
+            case .list(let l): try c.encode(l)
+            }
+        }
+    }
+
+    /// One posted window: 'HH:MM' to 'HH:MM' (may be >= 24:00), how often, and whether the page posts set times for it.
+    public struct Window: Codable, Hashable, Sendable {
+        public var from: String?
+        public var to: String?
+        public var every: Every?
+        public var set: Bool?
+        public init(from: String?, to: String?, every: Every? = nil, set: Bool? = nil) {
+            self.from = from; self.to = to; self.every = every; self.set = set
+        }
+        enum CodingKeys: String, CodingKey { case from, to, every, set }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            from = try? c.decode(String.self, forKey: .from)
+            to = try? c.decode(String.self, forKey: .to)
+            every = try? c.decode(Every.self, forKey: .every)
+            set = try? c.decode(Bool.self, forKey: .set)
+        }
+    }
+
+    /// Day keys the posted schedule covers ('mon'...'sun'; `Schedule.postedOf` drops anything else).
+    public var days: [String]
+    /// Posted hours [['HH:MM', 'HH:MM']].
+    public var hours: [[String]]
+    public var windows: [Window]
+    /// The posted final departure 'HH:MM', and the stop id it leaves from.
+    public var last: String?
+    public var from: String?
+    /// The page's own words for the route.
+    public var text: String?
+
+    public init(days: [String] = [], hours: [[String]] = [], windows: [Window], last: String? = nil, from: String? = nil,
+                text: String? = nil) {
+        self.days = days; self.hours = hours; self.windows = windows; self.last = last; self.from = from; self.text = text
+    }
+
+    private struct LossyString: Decodable {
+        let value: String
+        init(from decoder: Decoder) throws { value = (try? decoder.singleValueContainer().decode(String.self)) ?? "" }
+    }
+    private struct LossyPair: Decodable {
+        let value: [String]
+        init(from decoder: Decoder) throws { value = ((try? [LossyString](from: decoder)) ?? []).map(\.value) }
+    }
+    private struct LossyWindow: Decodable {
+        let value: Window?
+        init(from decoder: Decoder) throws { value = try? Window(from: decoder) }
+    }
+    enum CodingKeys: String, CodingKey { case days, hours, windows, last, from, text }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        windows = try c.decode([LossyWindow].self, forKey: .windows).compactMap(\.value)   // no window list: no block
+        days = ((try? c.decode([LossyString].self, forKey: .days)) ?? []).map(\.value).filter { !$0.isEmpty }
+        hours = ((try? c.decode([LossyPair].self, forKey: .hours)) ?? []).map(\.value)
+        last = try? c.decode(String.self, forKey: .last)
+        from = try? c.decode(String.self, forKey: .from)
+        text = try? c.decode(String.self, forKey: .text)
+    }
+}
+
 /// Schedule summary of one route.
 public struct RouteService: Codable, Hashable, Sendable {
     /// Day key ('mon'...'sun') -> hours; a missing key means no service that day.
@@ -91,9 +180,11 @@ public struct RouteService: Codable, Hashable, Sendable {
     public var exceptions: [ServiceException]
     /// The stop the days' `dep` lists are timed at (the stop most trips leave from; Schedule by hour).
     public var at: String?
+    /// The University's posted schedule (`Schedule.postedOf`); nil without one or when it is unreadable.
+    public var posted: PostedBlock?
 
-    public init(days: [String: ServiceDay], exceptions: [ServiceException] = [], at: String? = nil) {
-        self.days = days; self.exceptions = exceptions; self.at = at
+    public init(days: [String: ServiceDay], exceptions: [ServiceException] = [], at: String? = nil, posted: PostedBlock? = nil) {
+        self.days = days; self.exceptions = exceptions; self.at = at; self.posted = posted
     }
 
     private struct LossyDay: Decodable {
@@ -104,7 +195,7 @@ public struct RouteService: Codable, Hashable, Sendable {
         let value: ServiceException?
         init(from decoder: Decoder) throws { value = try? ServiceException(from: decoder) }
     }
-    enum CodingKeys: String, CodingKey { case days, exceptions, at }
+    enum CodingKeys: String, CodingKey { case days, exceptions, at, posted }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -114,6 +205,7 @@ public struct RouteService: Codable, Hashable, Sendable {
         self.days = days
         self.exceptions = ((try? c.decode([LossyException].self, forKey: .exceptions)) ?? []).compactMap(\.value)
         if let a = try? c.decodeIfPresent(String.self, forKey: .at), !a.isEmpty { self.at = a } else { self.at = nil }
+        self.posted = try? c.decodeIfPresent(PostedBlock.self, forKey: .posted)   // junk here never costs the route
     }
 }
 
@@ -123,23 +215,39 @@ public struct ServiceData: Codable, Hashable, Sendable {
         public var start: String
         public var end: String
     }
+    /// Where the posted schedules come from (service.json `posted`): the University's page and the day it was checked.
+    public struct PostedSource: Codable, Hashable, Sendable {
+        public var source: String
+        /// 'YYYY-MM-DD'
+        public var checked: String
+        public init(source: String = "", checked: String = "") { self.source = source; self.checked = checked }
+        enum CodingKeys: String, CodingKey { case source, checked }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            source = (try? c.decode(String.self, forKey: .source)) ?? ""
+            checked = (try? c.decode(String.self, forKey: .checked)) ?? ""
+        }
+    }
     public var generated: String?
     public var feed: FeedWindow?
     public var routes: [String: RouteService]
+    /// nil in a service.json from before the posted schedule (2026-12-08).
+    public var posted: PostedSource?
 
-    public init(generated: String? = nil, feed: FeedWindow? = nil, routes: [String: RouteService] = [:]) {
-        self.generated = generated; self.feed = feed; self.routes = routes
+    public init(generated: String? = nil, feed: FeedWindow? = nil, routes: [String: RouteService] = [:], posted: PostedSource? = nil) {
+        self.generated = generated; self.feed = feed; self.routes = routes; self.posted = posted
     }
 
     private struct LossyRoute: Decodable {
         let value: RouteService?
         init(from decoder: Decoder) throws { value = try? RouteService(from: decoder) }
     }
-    enum CodingKeys: String, CodingKey { case generated, feed, routes }
+    enum CodingKeys: String, CodingKey { case generated, feed, routes, posted }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         generated = try? c.decode(String.self, forKey: .generated)
         feed = try? c.decode(FeedWindow.self, forKey: .feed)
+        posted = try? c.decode(PostedSource.self, forKey: .posted)
         let raw = (try? c.decode([String: LossyRoute].self, forKey: .routes)) ?? [:]
         var routes: [String: RouteService] = [:]
         for (k, v) in raw { if let r = v.value { routes[k] = r } }
