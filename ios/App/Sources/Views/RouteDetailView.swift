@@ -386,7 +386,7 @@ struct RouteScheduleView: View, Equatable {
             }
             if has {
                 ScheduleCardSection(svc: svc, rid: rid, stops: model.staticData.stops).id(rid)   // a new route page starts collapsed
-                if changes.isEmpty {
+                if changes.isEmpty && alerts.isEmpty {   // next to a detour alert it would read as all clear
                     Text("No schedule changes in the next 30 days.").font(.footnote).foregroundStyle(Palette.text2)
                 }
                 ScheduleSourceFoot(foot: RouteText.sourceFoot(svc, posted: Schedule.postedOf(svc, rid)))
