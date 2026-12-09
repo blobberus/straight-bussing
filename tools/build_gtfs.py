@@ -534,6 +534,11 @@ def posted_service(service, posted, raw=None):
         was = {e["date"]: e.get("hours") for e in rr.get("exceptions", [])}
         for e in r.get("exceptions", []):
             e["hours"] = fit(e.get("hours"), p, was.get(e["date"]))
+            # a day the posted schedule alone removes (the South Loop Shuttle's academic breaks): Passio still lists
+            # its regular hours that date, and the display rules keep reading them (isListedNow), as before Dec 8
+            reg = (rr.get("days") or {}).get(e.get("days"))
+            if e["date"] not in was and e.get("type") == "removed" and reg and reg.get("spans"):
+                e["listed"] = [list(x) for x in reg["spans"]]
     return service
 
 

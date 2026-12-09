@@ -265,6 +265,24 @@ def build_gtfs_posted_hours_bus_counts_and_the_collector_files_unchanged():
 
 
 @test
+def a_break_day_keeps_passios_listed_hours_for_the_display_rules():
+    """The South Loop Shuttle's academic breaks are the posted schedule's own removals: riders see no service, but
+    Passio still lists the trips, so the display rules (isListedNow: which buses are in service, detours, idle, est.)
+    keep Passio's hours that date, as before Dec 8. A removal Passio has too gets none."""
+    svc = {"routes": {"S": {"days": {"fri": {"first": "18:00", "last": "24:30", "spans": [["18:00", "24:30"]]}, "sat": None},
+                            "exceptions": [{"date": "2026-12-18", "type": "removed", "days": "fri", "hours": None},
+                                           {"date": "2026-12-25", "type": "removed", "days": "fri", "hours": None}]}}}
+    raw = {"routes": {"S": {"days": {"fri": {"first": "18:00", "last": "24:55", "spans": [["18:00", "24:55"]]}},
+                            "exceptions": [{"date": "2026-12-25", "type": "removed", "days": "fri", "hours": None}]}}}
+    posted = {"routes": {"S": {"days": "fri-sat", "hours": [["18:00", "24:30"]], "windows": [{"from": "18:00", "to": "24:30"}],
+                               "listing": "Fri-Sat"}}}
+    out = BG.posted_service(svc, posted, raw)["routes"]["S"]
+    e18, e25 = out["exceptions"]
+    assert e18["hours"] is None and e18["listed"] == [["18:00", "24:55"]], e18
+    assert "listed" not in e25, e25
+
+
+@test
 def the_posted_file_is_well_formed():
     p = PS.load(ROOT / "data" / "posted_schedule.json")
     assert p["source"].startswith("https://safety-security.uchicago.edu/") and p["checked"]
