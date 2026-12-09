@@ -497,16 +497,19 @@ def load_sched(z):
     return stimes, sched
 
 
-def posted_service(service, posted):
+def posted_service(service, posted, raw=None):
     """service.json after the posted schedule (tools/posted_schedule.py): each posted route gets "posted" (days, hours,
     windows, last, from, text: the page's own words) and, on its posted days, the posted hours as first / last / spans
     (so "Scheduled until" and the hours read like the University's page, not like the last scheduled stop of a trip
-    that left at the final departure) with its bus counts kept to the hours inside them."""
+    that left at the final departure) with its bus counts kept to the hours inside them. raw = build_service on
+    Passio's own trips: where its hours differ, a day keeps them as "listed" (core/schedule.js isListedNow, hoursKey):
+    the display rules tuned on Passio's listed hours (which buses are in service, off-route detours, idle buses, the
+    seen service windows) keep reading those, and only what riders read follows the page."""
     import posted_schedule as PS
     info = PS.service_info(posted)
     service["posted"] = {"source": posted.get("source", ""), "checked": posted.get("checked", "")}
 
-    def fit(day, p):
+    def fit(day, p, was):
         if not day:
             return day
         hours = [[a, b] for a, b in p["hours"]] or day.get("spans")
@@ -515,17 +518,22 @@ def posted_service(service, posted):
             return any(a < s + 60 and s < b for a, b in mins for s in (h * 60, h * 60 + 1440))
         day = dict(day, first=hours[0][0], last=hours[-1][1], spans=hours)
         day["buses"] = [n if inside(h) else 0 for h, n in enumerate(day.get("buses") or [0] * 24)]
+        listed = (was or {}).get("spans")
+        if listed and [list(x) for x in listed] != hours:
+            day["listed"] = [list(x) for x in listed]
         return day
 
     for rid, p in info.items():
         r = service["routes"].get(rid)
         if not r:
             continue
+        rr = ((raw or {}).get("routes") or {}).get(rid) or {}
         r["posted"] = p
         for k in DAY_KEYS:
-            r["days"][k] = fit(r["days"].get(k), p) if k in p["days"] else None
+            r["days"][k] = fit(r["days"].get(k), p, (rr.get("days") or {}).get(k)) if k in p["days"] else None
+        was = {e["date"]: e.get("hours") for e in rr.get("exceptions", [])}
         for e in r.get("exceptions", []):
-            e["hours"] = fit(e.get("hours"), p)
+            e["hours"] = fit(e.get("hours"), p, was.get(e["date"]))
     return service
 
 
@@ -636,7 +644,8 @@ def main(argv=None):
                       f"added {x['added']:>2} cut {x['truncated']:>2} days {','.join(x['days']) or '-'} breaks {x['breaks']}")
     service = build_service(zt, ttrips, tsched, tfreqs, route_stops=route_stops)
     if posted:
-        service = posted_service(service, posted)
+        raw = build_service(z, trips, sched, rows(z, "frequencies.txt"), route_stops=route_stops)
+        service = posted_service(service, posted, raw)
     # build everything first, then write: a failure part-way leaves the committed web/data/*.json intact
     out = {"routes.json": routes, "stops.json": stops, "shapes.json": dict(shapes), "route_stops.json": route_stops,
            "segments.json": {"v": 1, "routes": build_segments(trips, route_stops, sched, rows(z, "frequencies.txt"))},

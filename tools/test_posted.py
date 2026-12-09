@@ -256,6 +256,8 @@ def build_gtfs_posted_hours_bus_counts_and_the_collector_files_unchanged():
     assert d["buses"][18] == 0 and d["buses"][19] == 0 and d["buses"][17] == 1, d["buses"]
     assert r1["posted"]["days"] == ["mon", "tue", "wed", "thu", "fri"] and r1["posted"]["last"] == "18:00"
     assert r1["posted"]["text"] == "Mon-Fri, 7am-6pm" and r1["posted"]["from"] == "A"
+    assert d["listed"] == r0["days"]["mon"]["spans"], d   # Passio's listed hours kept for the display rules tuned on them
+    assert "listed" not in post["service.json"]["routes"]["X"]["days"]["mon"]
     assert post["service.json"]["routes"]["X"] == raw["service.json"]["routes"]["X"]
     assert "posted" not in raw["service.json"] and post["service.json"]["posted"]["source"] == ""
     tt = post["timetable.json"]["routes"]["R"]
