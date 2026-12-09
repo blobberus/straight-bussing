@@ -91,3 +91,18 @@ test("posted: riders read the posted hours; the display rules read Passio's list
   eq([isListedNow(plain, "E", WED(18, 5)), hoursKey(plain, "E", "2026-10-14", "wed")], [false, "07:00-18:00"], "no listed hours: the day's own");
   eq(isListedNow({ routes: {} }, "E", WED(12, 0)), null, "no schedule data");
 });
+
+test("posted: on a break day only the posted schedule removes, riders see no service and the display rules keep Passio's hours", () => {
+  const SAT = (d, h, m) => Date.UTC(2026, 11, d, h + 6, m) / 1000;   // December 2026, Chicago CST
+  const sls = { routes: { S: { days: { sat: { first: "18:00", last: "24:30", spans: [["18:00", "24:30"]], listed: [["18:00", "24:55"]] } },
+    exceptions: [{ date: "2026-12-19", type: "removed", days: "sat", hours: null, listed: [["18:00", "24:55"]] },
+                 { date: "2026-12-26", type: "removed", days: "sat", hours: null }] } } };
+  eq([isScheduledNow(sls, "S", SAT(12, 20, 0)), isScheduledNow(sls, "S", SAT(19, 20, 0))], [true, false], "Sat Dec 19, a break day: no service for riders");
+  eq([isListedNow(sls, "S", SAT(19, 20, 0)), isListedNow(sls, "S", SAT(19, 24, 40)), isListedNow(sls, "S", SAT(19, 17, 0))], [true, true, false],
+    "the display rules: Passio's 6 PM to 12:55 AM that night too, after midnight included");
+  eq(hoursKey(sls, "S", "2026-12-19", "sat"), "18:00-24:55", "idle.json and service_seen.json keep their key");
+  eq([isListedNow(sls, "S", SAT(26, 20, 0)), hoursKey(sls, "S", "2026-12-26", "sat")], [false, ""], "a removal Passio has too: none, as before");
+  const bus = { position: { latitude: 41.8, longitude: -87.6 }, timestamp: SAT(19, 20, 0), trip: { route_id: "S", trip_id: "t" }, vehicle: { id: "v" } };
+  ok(isOperating(bus, { routes: { S: {} }, service: sls, trips: [], feedTs: SAT(19, 20, 0), nowS: SAT(19, 20, 0), staticLoaded: true }),
+    "a South Loop bus reporting on a break night stays shown with no Passio prediction, as before Dec 8");
+});

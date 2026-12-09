@@ -118,8 +118,13 @@ export function dayKey(unixS) {
 /** Day entry for an ISO date with calendar_dates applied -> {day, exception}. */
 function dayFor(r, iso) {
   const e = (r.exceptions || []).find((x) => x && x.date === iso);
-  if (e) return { day: e.hours || null, exception: e.type === "added" ? "added" : "removed" };
-  return { day: r.days[keyOfIso(iso)] || null, exception: undefined };
+  if (e) return { day: e.hours || null, exception: e.type === "added" ? "added" : "removed", listed: excListed(e) };
+  return { day: r.days[keyOfIso(iso)] || null, exception: undefined, listed: null };
+}
+
+/** A day only the posted schedule removes (the South Loop Shuttle's breaks) keeps Passio's hours as `listed`. */
+function excListed(e) {
+  return Array.isArray(e.listed) && e.listed.length ? { spans: [], listed: e.listed } : null;
 }
 
 /**
@@ -235,7 +240,9 @@ export function upcomingChanges(service, rid, unixS, horizonDays = 30) {
 function windowAt(r, unixS, of = spansOf) {
   const p = localParts(unixS);
   const find = (day, t) => of(day).find(([a, b]) => t >= mins(a) && t < mins(b)) || null;
-  return find(dayFor(r, isoDate(p)).day, p.min) || find(dayFor(r, isoDate(p, -1)).day, p.min + 1440);
+  // the display rules (listedOf) read Passio's hours on a break day too, as before Dec 8; riders see no service
+  const day = (iso) => { const d = dayFor(r, iso); return of === listedOf && d.listed ? d.listed : d.day; };
+  return find(day(isoDate(p)), p.min) || find(day(isoDate(p, -1)), p.min + 1440);
 }
 
 /**
@@ -811,7 +818,7 @@ export function hoursKey(service, rid, iso, day) {
   const r = routeService(service, String(rid));
   if (!r) return null;
   const exc = (r.exceptions || []).find((e) => e && e.date === iso);
-  const d = exc ? exc.hours : r.days[day];
+  const d = exc ? exc.hours || excListed(exc) : r.days[day];   // a break day: Passio's hours, the key the files use
   if (!d || typeof d !== "object") return "";
   // Passio's listed hours (the learned files idle.json and service_seen.json are keyed by them), never the posted ones
   const spans = Array.isArray(d.listed) && d.listed.length ? d.listed : Array.isArray(d.spans) && d.spans.length ? d.spans : d.first && d.last ? [[d.first, d.last]] : [];
