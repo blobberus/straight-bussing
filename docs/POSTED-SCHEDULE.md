@@ -94,7 +94,9 @@ timetable puts a bus (`schedGhosts`); never next to a live bus.
 keeps Passio's own hours as `listed`. `core/schedule.js isListedNow` (Kit `Schedule.isListedNow`) is what the
 in-service rule (operating.js rule 3), the off-route detour window and idle buses, the est. chain and the planner's
 headways read, so a 53rd Street Express bus finishing its 6:00 PM trip at 6:05 PM stays on the map; `hoursKey` reads
-`listed` too, so `idle.json` and `service_seen.json` (keyed by Passio's hours) still apply (DC-034 item 5).
+`listed` too, so `idle.json` and `service_seen.json` (keyed by Passio's hours) still apply (DC-034 item 5). The same
+holds on the South Loop Shuttle's break days: the calendar change that removes them carries Passio's hours that date as
+`listed`, so riders see no service and a bus that reports anyway is judged by Passio's hours, as before.
 
 ## What it does not change
 
