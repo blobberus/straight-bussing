@@ -70,6 +70,39 @@ final class RouteStationTimesTests: XCTestCase {
         XCTAssertNil(at(L, "S1", picked: L.buses[0], S: withTT))
     }
 
+    // Owner 2026-12-08 ("laid out in a confusing way"): with no live bus the stations' Scheduled times jump back where the
+    // timetable has a bus out (the stations behind it wait for the next trip); the page says where that bus is (web
+    // tests/route-eta.js, the same cases).
+    func testSchedGhostsFindsWhereTheTimetablePutsABus() {
+        func s(_ t: Double) -> StationTimes.StationTime { .init(rid: "R1", t: t, kind: .sched) }
+        XCTAssertEqual(RouteText.schedGhosts([s(100), s(200), s(300)], loop: false), [], "times in order: no bus out")
+        XCTAssertEqual(RouteText.schedGhosts([s(500), s(220), s(400)], loop: false), [0], "passed the first station, heading to the second")
+        XCTAssertEqual(RouteText.schedGhosts([s(100), s(200), s(50)], loop: true), [1], "a loop: between the 2nd and 3rd")
+        XCTAssertEqual(RouteText.schedGhosts([s(300), s(100), s(200)], loop: true), [0], "a loop's wrap (last to first) counts too: 200 < 300 is in order")
+        XCTAssertEqual(RouteText.schedGhosts([s(300), .init(rid: "R1", t: 100, kind: .live), s(200)], loop: false), [], "only Scheduled times next to each other")
+        XCTAssertEqual(RouteText.schedGhosts([s(300), nil, s(200)], loop: false), [], "a station without a time breaks the chain")
+        XCTAssertEqual(RouteText.schedGhosts([s(9), s(1)], loop: true), [0], "two stations: no wrap back to the first")
+        XCTAssertEqual(RouteText.schedGhosts([], loop: true), [])
+        XCTAssertEqual(RouteText.ghostText("Ellis Ave & 57th St", "Levi Hall (W)"), "Scheduled bus between Ellis Ave & 57th St and Levi Hall (W), not live")
+        XCTAssertEqual(RouteText.ghostListLabel, "Where the timetable puts the buses")
+    }
+
+    /// A trip that left Main & 1st at 1:58 AM: Library 2:00, Hospital 2:03, Main & 1st waits for the next trip, so the
+    /// timetable's bus is between Main & 1st and Library (web "a scheduled bus out on the route is listed").
+    func testAScheduledBusOutOnTheRouteFromTheStationTimes() {
+        let mid = NOW - 2 * 3600   // Chicago midnight
+        var withTT = S
+        withTT.timetable = TimetableData(services: ["S": .init(days: "1111111", start: "2026-01-01", end: "2027-12-31")],
+                                         routes: ["R1": [.init(stops: ["S1", "S2", "S3"], t: [0, 120, 300], starts: ["S": [7100, 7500, 9300]])]])
+        let rows = ["S1", "S2", "S3"].map { at(LiveState(), $0, sched: true, S: withTT) }
+        XCTAssertEqual(rows.map { $0?.t }, [mid + 7500, mid + 7220, mid + 7400], "Main & 1st waits for the next trip")
+        let ghosts = RouteText.schedGhosts(rows, loop: false)
+        XCTAssertEqual(ghosts, [0])
+        XCTAssertEqual(ghosts.map { RouteText.ghostText(S.stops[["S1", "S2", "S3"][$0]]!.name, S.stops[["S1", "S2", "S3"][$0 + 1]]!.name) },
+                       ["Scheduled bus between Main & 1st and Library, not live"])
+        XCTAssertEqual(RouteText.schedGhosts(["S1", "S2", "S3"].map { at(filler(), $0, S: withTT) }, loop: false), [], "a live bus on the route: no timetable bus")
+    }
+
     /// A picked bus shows its own times (live, else est.), never another bus's.
     func testPickedBusOwnTimes() {
         let L = filler()

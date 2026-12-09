@@ -545,6 +545,32 @@ public enum RouteText {
         return out
     }
 
+    /// Where the timetable puts a bus, from the stations' Scheduled times (owner 2026-12-08: the schedules were "laid out
+    /// in a confusing way"; web route.js schedGhosts): with no live bus each station shows its next scheduled time, so on
+    /// a loop the times jump back where a scheduled bus is out ("7:07 PM" then "6:19 PM": the stations behind it wait for
+    /// the next lap). A station whose Scheduled time is later than the next station's means that bus has passed it and
+    /// heads to the next one. `rows`: the station times in route order (`StationTimes.stationTime`); returns each index i
+    /// with a scheduled bus between station i and i + 1 (the first, after the last on a loop of more than 2 stations).
+    public static func schedGhosts(_ rows: [StationTimes.StationTime?], loop: Bool) -> [Int] {
+        let n = rows.count
+        var out: [Int] = []
+        for i in 0..<n {
+            let j = i + 1 < n ? i + 1 : loop && n > 2 ? 0 : -1
+            guard j >= 0, let a = rows[i], let b = rows[j], a.kind == .sched, b.kind == .sched, b.t < a.t else { continue }
+            out.append(i)
+        }
+        return out
+    }
+
+    /// "Scheduled bus between Ellis Ave & 57th St and Levi Hall (W), not live" (web route.js ghostText): one row per
+    /// `schedGhosts` index above the stops, plain text (nothing to pick: it is the timetable, not a bus).
+    public static func ghostText(_ from: String, _ to: String) -> String {
+        "Scheduled bus between \(from) and \(to), not live"
+    }
+
+    /// What VoiceOver calls that list (web aria-label).
+    public static let ghostListLabel = "Where the timetable puts the buses"
+
     /// Scheduled buses by hour for the Schedule card's day (web route.js renderBuses(v.day, v.when)): the same day the
     /// card shows, named the same ("today", "Wednesday" after midnight, "weekdays"). nil = nothing worth a chart (no bus
     /// counts, or one bus all day).
