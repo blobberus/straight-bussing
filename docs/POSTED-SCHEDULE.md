@@ -144,3 +144,9 @@ rule 2 cannot remove it until one is added).
 3. **North, East and Central, 4 to 9 PM.** Posted every 15 to 30 min; the app keeps Passio's 15 min trips (so
    "Leave at" plans on a bus every 15 min). On weekdays the logged buses came every 30 min (1 bus); on weekends East and
    Central often ran 2 buses 4 to 8 PM. Keep it, or plan on every 30 min on weekdays?
+   Tue Dec 8, at University Ave & 57th St (8579): North one bus every 26 to 37 min 4:00 to 7:29 PM, a second bus from
+   7:48 PM (then 4 to 28 min apart); Central every 31 to 35 min 4:27 to 6:07 PM, a second bus from 6:32 PM (then 7 to
+   24 min); East 4:19 and 5:03 PM, none logged until 6:31 PM, then two buses (every 11 to 17 min); South every 27 to
+   34 min at Ellis & 60th (posted 30). So the posted "15 to 30" held: 30 until a second bus joins in the early evening,
+   then about 15. A plan on every 15 is too hopeful until that second bus (about 6:30 PM on Central and East, 7:45 PM
+   on North).
