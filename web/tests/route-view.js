@@ -67,6 +67,7 @@ test("route: route alerts listed under schedule changes, escaped", () => {
     { header_text: "Other route", informed_entity: [{ route_id: "R2" }] }];
   const h = renderService(svcState({ alerts }), "R1", NOW);
   ok(h.includes("Service alert</span> Detour on &lt;53rd&gt;"));
+  ok(!h.includes("No schedule changes"), "no \"No schedule changes\" line under a listed alert");
   ok(!h.includes("Other route"));
   ok(renderService(fixture({ alerts }), "R1", NOW).includes("Detour"), "alerts shown even without schedule data");
   eq(renderService(fixture({}), "R1", NOW), "", "no schedule + no alerts = no section");

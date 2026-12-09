@@ -200,7 +200,8 @@ export function renderService(state, rid, now) {
   const v = scheduleView(state, rid, now);
   h += renderPlan(state, rid, now, v);
   if (v && v.day) h += renderBuses(v.day, v.when);   // the bars follow the card's day
-  if (!changes.length) h += '<p class="v-sec r-nochange">No schedule changes in the next 30 days.</p>';
+  // never under a listed route alert: "No schedule changes" next to a detour alert reads as all clear
+  if (!changes.length && !alerts.length) h += '<p class="v-sec r-nochange">No schedule changes in the next 30 days.</p>';
   return h + `<p class="v-foot">${sourceFoot(svc, postedOf(svc, rid))}</p></section>`;
 }
 
