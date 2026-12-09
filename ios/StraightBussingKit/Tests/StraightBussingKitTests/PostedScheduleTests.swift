@@ -121,6 +121,7 @@ final class PostedScheduleTests: XCTestCase {
                                   today: true, yesterday: false, note: "", next: nil)
         let six = RouteText.timesTable(tab, deps: Self.nightDeps, posted: p, now: TS.utc("2026-10-12T23:00:00Z"), h24: false, clock: Schedule.clockMin)   // Mon 6 PM
         XCTAssertEqual(six.line, "Now: Every 15 to 30 min, no set times")
+        XCTAssertTrue(six.rows.allSatisfy { $0.next == nil }, "inside the window with no set times 9:00 PM is not marked Next either")
         XCTAssertEqual(six.rows.map(\.hour), ["4:00 to 9:00 PM", "9 PM", "10 PM", "11 PM"])
         XCTAssertEqual([six.rows[0].untimed, six.rows[1].untimed], ["Every 15 to 30 min, no set times", nil])
         XCTAssertEqual(six.rows[0].minutes, [], "never Passio's minutes"); XCTAssertTrue(six.rows[0].now)
