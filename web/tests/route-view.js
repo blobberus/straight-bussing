@@ -39,9 +39,9 @@ test("route rail: loop routes wrap (first stop's previous is the last stop)", ()
   eq((renderRoute(fixture({ routeId: "R1" }), NOW).match(/class="r-seg"/g) || []).length, 2, "line: none after the last stop");
 });
 
-test("route: hours & service section from schedule data", () => {
+test("route: the Schedule section from schedule data", () => {
   const h = renderRoute(svcState(), NOW);                     // NOW = Fri 2:00 AM CST
-  ok(h.includes("Hours &amp; service"));
+  ok(h.includes('<h2 class="r-h" id="r-svc-h">Schedule</h2>'));
   ok(h.includes("Mon-Fri") && h.includes("Sat-Sun") && h.includes("No service"));
   ok(!/[–—]/.test(h), "no en / em dash in the route view");
   ok(h.includes("Not scheduled now"), "2 AM is outside 7 AM - 7:25 PM");
@@ -115,13 +115,13 @@ test("route detail: each stop row reads as ONE element: name, next bus in N min 
 const WED_10AM = utc("2026-10-14T15:00:00Z"), WED_10PM = utc("2026-10-15T03:00:00Z");
 const order = (h) => ({ svc: h.indexOf('class="r-svc"'), tl: h.indexOf('class="v-tl r-tl"'), head: h.indexOf('id="r-stops-h"') });
 
-test("route view: a closed route shows Hours & service before the stops, under a Stops heading", () => {
+test("route view: a closed route shows the Schedule before the stops, under a Stops heading", () => {
   const s = svcState({ buses: [] });
   eq(routeClosed(s, "R1", WED_10PM), true, "no bus and not scheduled at 10 PM");
   const h = renderRoute(s, WED_10PM), o = order(h);
   ok(o.svc > 0 && o.head > o.svc && o.tl > o.head, "hours, then the Stops heading, then the stops: " + JSON.stringify(o));
   ok(h.includes('<h2 class="r-h r-stops-h" id="r-stops-h">Stops</h2>'), "visible Stops heading");
-  eq((h.match(/class="r-svc"/g) || []).length, 1, "Hours & service once");
+  eq((h.match(/class="r-svc"/g) || []).length, 1, "the Schedule once");
   ok(h.indexOf("Not running right now") < o.svc, "the status line stays on top");
   ok(!/[–—]/.test(h.replace(/<[^>]*>/g, "")), "no dash characters in the text");
 });
@@ -191,7 +191,7 @@ test("route view: closed route without listed stops puts the hours above the emp
   ok(h.indexOf('class="r-svc"') > 0 && h.indexOf('class="r-svc"') < h.indexOf("No stops listed"), "hours before the empty state");
   const none = fixture({ routeId: "R1", buses: [] });   // no service data: nothing to put first
   const hn = renderRoute(none, WED_10PM);
-  ok(!hn.includes("r-svc") && !hn.includes("r-stops-h"), "no Hours & service, no Stops heading");
+  ok(!hn.includes("r-svc") && !hn.includes("r-stops-h"), "no Schedule, no Stops heading");
 });
 
 test("route view: the order flips at the service boundary and back (render is a pure function of state and time)", () => {

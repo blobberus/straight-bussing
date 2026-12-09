@@ -2,8 +2,8 @@
  * @module ui/views/route
  * Route detail: status line + today's scheduled hours, stop timeline in route order with the next ETA
  * per stop, a parallel "bus rail" showing where each bus is between stops and which way it flows
- * (route order = travel direction, loops wrap), then "Hours & service" from the official schedule
- * (week, calendar changes, route alerts, scheduled buses by hour). While the route is closed (routeClosed: no bus
+ * (route order = travel direction, loops wrap), then "Schedule" (renderService: calendar changes and route alerts, the
+ * posted hours and how often, all times, scheduled buses by hour). While the route is closed (routeClosed: no bus
  * running and not scheduled now) "Hours & service" comes first, under a "Stops" heading for the timeline (owner
  * 2026-10-27), and the no-bus help (operator's route assistance number, 773.702.8181) follows it instead of coming
  * first (owner 2026-10-29: hours and scheduled buses by hour first). The map focuses on the route (core/visibility.js mapFocus); route:open, and a tap on the route's
@@ -30,8 +30,8 @@ import { nowS, minsUntil, ago, clockOfDay, clock24 } from "../../core/time.js";
 import { hav } from "../../core/geo.js";
 import { staleLevel, staleNote, runningText, runningCount, activeAlerts, alertText, alertRouteIds, liveUnknown } from "../../core/arrivals.js";
 import { effectiveHidden } from "../../core/visibility.js";
-import { serviceHoursAt, isScheduledNow, weekSummary, upcomingChanges, hourBuses, groupHours, hourLabel, routeService, scheduleDay, departures, hourlyHeadways, headwayLine,
-  scheduleTabs, hourRows, nowMinute, nextDeparture, allDay, localParts } from "../../core/schedule.js";
+import { serviceHoursAt, isScheduledNow, weekSummary, upcomingChanges, hourBuses, groupHours, hourLabel, routeService, departures, headwayLine,
+  scheduleTabs, nowMinute, nextDeparture, allDay, localParts, postedOf, scheduleRows, timesRows, untimedText } from "../../core/schedule.js";
 import { svg } from "../icons.js";
 import { emptyState, skeleton, OFFICIAL_PHONE, liveDotHTML, segmented } from "../components.js";
 import { noLiveStatus, scheduledNoLive } from "../../core/operating.js";
@@ -153,42 +153,62 @@ function busMarker(b, color, fg, top, picked) {
 }
 
 /**
- * "Hours & service" section (schedule data only).
+ * "Schedule" (owner 2026-12-08: "the bus schedules especially 53st are laid out in a confusing way. They are also not
+ * following the posted proper schedule on the UChicago bus schedule."): read like the University's posted schedule.
+ * Calendar changes and route alerts first (they change everything below), then one card: the week's hours ("Mon-Fri
+ * 7:00 AM to 6:00 PM", "Sat-Sun No service"), how often, time range first ("7:00 to 8:00 AM" "Every 30 min"), the
+ * last bus and where it leaves, Show all times, the disclaimer; then the bars for the same day, then where it all
+ * comes from. web/data follows the posted schedule (tools/posted_schedule.py): Passio's 7:00 PM 53rd Street Express
+ * trip and the night routes' midnight to 4:30 AM trips are gone. Same layout and words as the iOS RouteDetailView.
  * @param {object} state
  * @param {string} rid
  * @param {number} now
  * @returns {string}
  */
 export function renderService(state, rid, now) {
-  const svc = state.service, alerts = activeAlerts(state, now).filter((a) => alertRouteIds(a, state.routes).includes(rid));   // Passio's own ids too (DC-009)
-  if (!routeService(svc, rid) && !alerts.length) return "";
-  let h = '<section class="r-svc" aria-labelledby="r-svc-h"><h2 class="r-h" id="r-svc-h">Hours &amp; service</h2>';
-  const week = weekSummary(svc, rid);
-  if (week.length) {
-    h += '<dl class="v-card r-week">';
-    for (const w of week) h += `<div class="r-wrow"><dt>${esc(w.days)}</dt><dd>${esc(w.label)}</dd></div>`;
-    h += "</dl>";
-  }
+  const svc = state.service, rs = routeService(svc, rid), alerts = activeAlerts(state, now).filter((a) => alertRouteIds(a, state.routes).includes(rid));   // Passio's own ids too (DC-009)
+  if (!rs && !alerts.length) return "";
+  let h = '<section class="r-svc" aria-labelledby="r-svc-h"><h2 class="r-h" id="r-svc-h">Schedule</h2>';
   const changes = upcomingChanges(svc, rid, now);
   if (changes.length || alerts.length) {
     h += '<h3 class="r-h3">Schedule changes</h3><ul class="v-card r-changes">';
     for (const a of alerts) h += `<li><span class="r-tag">Service alert</span> ${esc(alertText(a.header_text) || alertText(a.description_text) || "Service alert")}</li>`;
     for (const c of changes) h += `<li><span class="r-k">${esc(c.label)}</span> ${esc(c.text)}</li>`;
     h += "</ul>";
-  } else if (routeService(svc, rid)) h += '<p class="v-sec r-nochange">No schedule changes in the next 30 days.</p>';
-  const day = scheduleDay(svc, rid, now);   // the bars and the list show the same day
-  if (day) {
-    const when = day.today ? (day.yesterday ? DAY_NAME[day.key] : "today") : DAY_NAME[day.key] + "s";
-    h += renderBuses(day.day, when);
   }
-  h += renderHeadways(state, rid, now);
-  if (routeService(svc, rid)) h += '<p class="v-foot">Hours and bus counts come from the official published schedule. Live service may differ.</p>';
-  return h + "</section>";
+  if (!rs) return h + "</section>";
+  const v = scheduleView(state, rid, now);
+  h += renderPlan(state, rid, now, v);
+  if (v && v.day) h += renderBuses(v.day, v.when);   // the bars follow the card's day
+  if (!changes.length) h += '<p class="v-sec r-nochange">No schedule changes in the next 30 days.</p>';
+  return h + `<p class="v-foot">${sourceFoot(svc, postedOf(svc, rid))}</p></section>`;
 }
 
-/** The note under "Schedule by hour" (owner 2026-11-09: "a disclaimer that the bus schedules don't often follow this schedule"; iOS RouteText.headwayNote). */
-export function headwayNote(stopName) {
-  return `Timetable only${stopName ? `, times at ${stopName}` : ""}. Buses often don't keep to this schedule, so go by the live times when buses are running.`;
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "2026-12-08" -> "Dec 8, 2026" (the posted schedule's check date). */
+function isoText(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  return m ? `${MONTH[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : "";
+}
+/** The posted schedule's own page, only when it is the University's (a link never comes from anywhere else). */
+const POSTED_PAGE = /^https:\/\/safety-security\.uchicago\.edu\/[\w\-./]*$/;
+
+/**
+ * The section's last line: where the hours and times come from (iOS RouteText.sourceFoot, same words).
+ * @param {object} service
+ * @param {ReturnType<typeof postedOf>} posted
+ * @returns {string} HTML (the link to the University's page, when the data names it)
+ */
+export function sourceFoot(service, posted) {
+  if (!posted) return "Hours and bus counts come from the official published schedule. Live service may differ.";
+  const src = String(service?.posted?.source || ""), when = isoText(service?.posted?.checked);
+  const link = POSTED_PAGE.test(src) ? `<a href="${esc(src)}" target="_blank" rel="noopener">posted schedule</a>` : "posted schedule";
+  return `Hours and how often: the University's ${link}${when ? ` (checked ${esc(when)})` : ""}. Bus counts and exact times: Passio's timetable within those hours. Live service may differ.`;
+}
+
+/** The note under the schedule (owner 2026-11-09: "a disclaimer that the bus schedules don't often follow this schedule"; iOS RouteText.headwayNote). */
+export function headwayNote(stopName, posted = false) {
+  return `${posted ? "Posted schedule" : "Timetable only"}${stopName ? `, times at ${stopName}` : ""}. Buses often don't keep to this schedule, so go by the live times when buses are running.`;
 }
 
 const PLURAL = { Weekday: "weekdays", Weekend: "weekends", "Every day": "every day" };
@@ -199,24 +219,55 @@ function tabWhen(tab, key) {
 }
 
 /**
+ * Which day the card shows. Tabs (core/schedule.js scheduleTabs) only for days that have service: a weekday route on a
+ * Saturday shows its weekday schedule under "No service today. Next service Monday." (no empty "Weekend" tab; the week
+ * rows already say "Sat-Sun No service"). A holiday with no service shows the regular day's schedule under the tab's
+ * note. The rider's tab (store.freq.tab) wins while on the page.
+ * @returns {{t:object, tabs:object[], tab:object, day:object|null, when:string, off:string}|null} off: the no-service line
+ */
+export function scheduleView(state, rid, now) {
+  const t = scheduleTabs(state.service, rid, now), r = routeService(state.service, rid);
+  if (!t || !r) return null;
+  const regular = (x) => r.days[x.keys[0]] || null;
+  const runs = (x) => departures(x.day).length > 0 || departures(regular(x)).length > 0;
+  const served = t.tabs.filter(runs), tabs = served.length ? served : t.tabs;
+  const f = state.freq && state.freq.rid === rid ? state.freq : null, today = t.tabs.find((x) => x.id === t.selected);
+  const tab = tabs.find((x) => x.id === (f && f.tab)) || tabs.find((x) => x.id === t.selected) || tabs[0];
+  const real = departures(tab.day).length > 0 || (!served.length && !!tab.day), day = real ? tab.day : regular(tab);   // no dep lists at all (older data): today's hours
+  const when = tab.today && real ? tabWhen(tab, t.key) : PLURAL[tab.label] || (tab.keys.length === 1 ? DAY_NAME[tab.keys[0]] + "s" : tab.label);
+  let off = "";
+  if (served.length && today && !runs(today) && tab !== today) off = "No service today" + (today.next ? `. Next service ${DAY_NAME[today.next]}` : "") + ".";
+  else if (tab.today && !real && departures(regular(tab)).length) off = "";   // the tab's note says it (a holiday)
+  return { t, tabs, tab, day, when, off };
+}
+
+/**
  * The expanded times table (owner 2026-11-09: "show exactly what time of day the bus can be expected ... highlight the
  * current time"): one row per hour of the service day, the hour on the left ("7 AM", or "07" on a 24 hour clock), its
- * departures as minutes on the right (":00 :30"), like a printed timetable. On today's tab the current hour's row is
- * tinted and labeled "Now" and the next departure is outlined and labeled "Next" (words, not color alone); the render tick
- * keeps both current. Screen readers hear "7 AM, now" and "7:00, 7:30, next".
+ * departures as minutes on the right (":00 :30"), like a printed timetable. A window the University posts no set times
+ * for ("every 15-30 min") is one row of its own (core/schedule.js timesRows: "4 to 9 PM" "Every 15 to 30 min, no set
+ * times"), never Passio's minutes. On today's tab the current hour's row is tinted and labeled "Now" and the next
+ * departure is outlined and labeled "Next" (words, not color alone); the render tick keeps both current. Screen readers
+ * hear "7 AM, now" and "7:00, 7:30, next".
  */
-function timesTable(tab, deps, name, now) {
-  const rows = hourRows(deps);
-  let cur = -1, next = null, h = "";
+function timesTable(tab, deps, posted, name, now) {
+  const rows = timesRows(posted, deps), listed = rows.filter((r) => !r.note).flatMap((r) => r.times);
+  let cur = -1, next = null, nm = -1, h = "";
   if (tab.today) {
-    const nm = nowMinute(deps, localParts(now).min, tab.yesterday, allDay(tab.day));
+    nm = nowMinute(deps, localParts(now).min, tab.yesterday, allDay(tab.day));
     cur = Math.floor(nm / 60);
-    next = nextDeparture(deps, nm);
-    h += `<p class="r-fnext">${next === null ? "No more scheduled buses today." : esc(`Next scheduled bus ${clockOfDay(next)}`)}</p>`;
+    next = nextDeparture(listed, nm);
+    const inUntimed = rows.find((r) => r.note && nm >= r.note.from && nm < r.note.to);
+    h += `<p class="r-fnext">${inUntimed ? esc(`Now: ${untimedText(inUntimed.note)}`) : next === null ? "No more scheduled buses today." : esc(`Next scheduled bus ${clockOfDay(next)}`)}</p>`;
   }
   const h24 = clock24(), hourText = (x) => (h24 ? String(x % 24).padStart(2, "0") : hourLabel(x));
   h += `<table class="r-ftab"><caption class="v-sr">${esc(`Scheduled times${name ? ` at ${name}` : ""}, by hour`)}</caption><tbody>`;
   for (const r of rows) {
+    if (r.note) {
+      const isNow = nm >= r.note.from && nm < r.note.to, span = headwayLine({ kind: "none", from: r.note.from, to: r.note.to }, clockOfDay).when;
+      h += `<tr class="is-untimed${isNow ? " is-now" : ""}"><th scope="row">${esc(span)}${isNow ? '<span class="r-tnow" aria-hidden="true">Now</span>' : ""}</th><td>${esc(untimedText(r.note))}</td></tr>`;
+      continue;
+    }
     const isNow = r.h === cur;
     const say = r.times.map((m) => clockOfDay(m) + (m === next ? ", next" : "")).join(", ");
     const mins = r.times.map((m) => `<span class="r-tm${m === next ? " is-next" : ""}">:${String(m % 60).padStart(2, "0")}${m === next ? '<span class="r-tnext">Next</span>' : ""}</span>`).join("");
@@ -227,39 +278,41 @@ function timesTable(tab, deps, name, now) {
 }
 
 /**
- * "Schedule by hour" (owner 2026-11-09: "Every 30 minutes between x times", under the bus counts): how often the
- * timetable sends a bus, one line per range (core/schedule.js hourlyHeadways, times in the device's 12 / 24 hour style),
- * then the disclaimer. Each line is one sentence for screen readers ("Every 30 minutes, 7:00 to 10:00 AM").
- * Follow-up (owner 2026-11-09: "expandable to show exactly what time of day the bus can be expected. The table should
- * highlight the current time. It can break it down between the weekday and weekend."): day tabs by the data
- * (core/schedule.js scheduleTabs; today's selected), "Show all times" / "Hide times" (a 44 px button with aria-expanded,
- * collapsed on every visit: store.freq is never saved and main.js clears it off the route page), the times table.
+ * The schedule card (scheduleView's day): the week's hours, day tabs (only days with service), "How often, today" with
+ * one row per range, time first ("7:00 to 8:00 AM" "Every 30 min"; core/schedule.js scheduleRows: the posted windows,
+ * else the timetable's paces), "Last bus 6:00 PM from Harper Court (NE Corner)" (the posted final departure), "Show
+ * all times" / "Hide times" (a 44 px button with aria-expanded, collapsed on every visit: store.freq is never saved and
+ * main.js clears it off the route page), the times table, the disclaimer. Each row is one sentence for screen readers
+ * ("Every 30 minutes, 7:00 to 8:00 AM").
  */
-function renderHeadways(state, rid, now) {
-  const t = scheduleTabs(state.service, rid, now), days = Object.values(routeService(state.service, rid)?.days || {});
-  if (!t || !(days.some((d) => departures(d).length) || t.tabs.some((x) => departures(x.day).length))) return "";   // no departures known (an older service.json)
-  const f = state.freq && state.freq.rid === rid ? state.freq : null;
-  const tab = t.tabs.find((x) => x.id === (f && f.tab)) || t.tabs.find((x) => x.id === t.selected);
-  const deps = departures(tab.day), segs = hourlyHeadways(deps);
-  const at = routeService(state.service, rid)?.at, name = at ? state.stops?.[at]?.name || "" : "";
-  const open = !!(f && f.open) && segs.length > 0;
-  let h = `<h3 class="r-h3" id="r-freq-h">Schedule by hour, ${esc(tabWhen(tab, t.key))}</h3><div class="v-card r-freq">`;
-  if (t.tabs.length > 1) h += `<div class="r-ftabs">${segmented(t.tabs.map((x) => ({ id: x.id, label: x.label, on: x.id === tab.id })), { action: "route:freqday", label: "Timetable day" })}</div>`;
-  if (tab.note) h += `<p class="r-fday">${esc(tab.note)}</p>`;
-  if (!segs.length) {
-    const next = tab.next ? `Next service ${DAY_NAME[tab.next]}` : "";
-    h += `<ul class="r-flist" aria-labelledby="r-freq-h"><li class="r-frow is-none"><span class="v-sr">${esc("No service" + (next ? ". " + next : ""))}</span><span class="r-fk" aria-hidden="true">No service</span><span class="r-fw" aria-hidden="true">${esc(next)}</span></li></ul>`;
-  } else {
-    h += '<ul class="r-flist" aria-labelledby="r-freq-h">';
-    for (const s of segs) {
-      const l = headwayLine(s, clockOfDay);
-      h += `<li class="r-frow${s.kind === "none" ? " is-none" : ""}"><span class="v-sr">${esc(l.say)}</span><span class="r-fk" aria-hidden="true">${esc(l.text)}</span><span class="r-fw" aria-hidden="true">${esc(l.when)}</span></li>`;
-    }
-    h += "</ul>";
-    h += `<button type="button" class="r-fmore" data-action="route:freqopen" aria-expanded="${open}"${open ? ' aria-controls="r-ftimes"' : ""}>${open ? "Hide times" : "Show all times"}${CHEVRON}</button>`;
-    if (open) h += `<div class="r-ftimes" id="r-ftimes">${timesTable(tab, deps, name, now)}</div>`;
+function renderPlan(state, rid, now, v) {
+  const svc = state.service, rs = routeService(svc, rid), posted = postedOf(svc, rid);
+  const week = weekSummary(svc, rid);
+  let h = '<div class="v-card r-freq">';
+  if (week.length) h += `<dl class="r-week">${week.map((w) => `<div class="r-wrow"><dt>${esc(w.days)}</dt><dd>${esc(w.label)}</dd></div>`).join("")}</dl>`;
+  const deps = v ? departures(v.day) : [];
+  if (!v || !deps.length) return h + "</div>";   // no departures known (an older service.json): the hours alone
+  if (v.tabs.length > 1) h += `<div class="r-ftabs">${segmented(v.tabs.map((x) => ({ id: x.id, label: x.label, on: x.id === v.tab.id })), { action: "route:freqday", label: "Timetable day" })}</div>`;
+  h += `<h3 class="r-h4" id="r-freq-h">How often, ${esc(v.when)}</h3>`;
+  if (v.off) h += `<p class="r-fday">${esc(v.off)}</p>`;
+  else if (v.tab.note) h += `<p class="r-fday">${esc(v.tab.note)}</p>`;
+  const usePosted = posted && (!posted.days.length || v.tab.keys.some((k) => posted.days.includes(k))) ? posted : null;
+  const segs = scheduleRows(usePosted, deps);
+  h += '<ul class="r-flist" aria-labelledby="r-freq-h">';
+  for (const s of segs) {
+    const l = headwayLine(s, clockOfDay);
+    h += `<li class="r-frow${s.kind === "none" ? " is-none" : ""}"><span class="v-sr">${esc(l.say)}</span><span class="r-fw" aria-hidden="true">${esc(l.when)}</span><span class="r-fk" aria-hidden="true">${esc(l.text)}</span></li>`;
   }
-  return h + `<p class="r-fnote">${INFO}<span>${esc(headwayNote(name))}</span></p></div>`;
+  h += "</ul>";
+  const at = (usePosted && usePosted.from) || rs?.at || "", name = at ? state.stops?.[at]?.name || "" : "";
+  if (usePosted && usePosted.last !== null) h += `<p class="r-flast">${esc(`Last bus ${clockOfDay(usePosted.last)}${name ? ` from ${name}` : ""}`)}</p>`;
+  const f = state.freq && state.freq.rid === rid ? state.freq : null;
+  if (timesRows(usePosted, deps).some((r) => !r.note)) {   // a route with no set times at all has nothing to list
+    const open = !!(f && f.open);
+    h += `<button type="button" class="r-fmore" data-action="route:freqopen" aria-expanded="${open}"${open ? ' aria-controls="r-ftimes"' : ""}>${open ? "Hide times" : "Show all times"}${CHEVRON}</button>`;
+    if (open) h += `<div class="r-ftimes" id="r-ftimes">${timesTable(v.tab.today && departures(v.tab.day).length ? v.tab : { ...v.tab, today: false }, deps, usePosted, name, now)}</div>`;
+  }
+  return h + `<p class="r-fnote">${INFO}<span>${esc(headwayNote(name, !!usePosted))}</span></p></div>`;
 }
 
 /**
