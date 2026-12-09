@@ -80,6 +80,15 @@ function spansOf(day) {
   return s.filter((x) => Array.isArray(x) && Number.isFinite(mins(x[0])) && Number.isFinite(mins(x[1])));
 }
 
+/**
+ * Passio's listed hours of a day entry: "listed" where web/data follows the posted schedule and they differ
+ * (tools/build_gtfs.py posted_service), else its spans. The display rules tuned on them read these (isListedNow, hoursKey).
+ */
+function listedOf(day) {
+  if (day && Array.isArray(day.listed) && day.listed.length) return spansOf({ spans: day.listed });
+  return spansOf(day);
+}
+
 /** '7:00 AM to 11:30 PM' (windows joined with ', '), or 'No service'. */
 function spanLabel(day) {
   const s = spansOf(day);
@@ -223,9 +232,9 @@ export function upcomingChanges(service, rid, unixS, horizonDays = 30) {
 }
 
 /** The service window [from, to] containing unixS: today's, else yesterday's after-midnight tail; or null. */
-function windowAt(r, unixS) {
+function windowAt(r, unixS, of = spansOf) {
   const p = localParts(unixS);
-  const find = (day, t) => spansOf(day).find(([a, b]) => t >= mins(a) && t < mins(b)) || null;
+  const find = (day, t) => of(day).find(([a, b]) => t >= mins(a) && t < mins(b)) || null;
   return find(dayFor(r, isoDate(p)).day, p.min) || find(dayFor(r, isoDate(p, -1)).day, p.min + 1440);
 }
 
@@ -239,6 +248,22 @@ function windowAt(r, unixS) {
 export function isScheduledNow(service, rid, unixS) {
   const r = routeService(service, rid);
   return r ? !!windowAt(r, unixS) : null;
+}
+
+/**
+ * Is unixS inside Passio's listed hours (a day's "listed", else its hours)? The posted schedule (owner 2026-12-08) is
+ * what riders read (isScheduledNow); the display rules tuned and replayed on Passio's listed hours keep these: a bus
+ * counts as in service (core/operating.js), an operator detour alert exempts it (core/offroute.js), a bus is idle past
+ * its time (core/idle.js), an estimate chain stops where the bus leaves service (core/eta.js), the planner's headways.
+ * Without "listed" it is isScheduledNow. Same as the iOS Kit Schedule.isListedNow.
+ * @param {object} service
+ * @param {string} rid
+ * @param {number} unixS
+ * @returns {boolean|null} null when there is no schedule data
+ */
+export function isListedNow(service, rid, unixS) {
+  const r = routeService(service, rid);
+  return r ? !!windowAt(r, unixS, listedOf) : null;
 }
 
 /**
@@ -767,7 +792,8 @@ export function serviceClock(t) {
 
 /**
  * The route's listed hours on a service day as 'HH:MM-HH:MM' windows joined by ',' (a calendar exception for the
- * date replaces the weekday's hours). null without schedule data for the route.
+ * date replaces the weekday's hours; Passio's "listed" hours where web/data follows the posted schedule, so the files
+ * learned on them still apply). null without schedule data for the route.
  * @param {object} service store.service
  * @param {string} rid
  * @param {string} iso service day 'YYYY-MM-DD'
@@ -780,6 +806,7 @@ export function hoursKey(service, rid, iso, day) {
   const exc = (r.exceptions || []).find((e) => e && e.date === iso);
   const d = exc ? exc.hours : r.days[day];
   if (!d || typeof d !== "object") return "";
-  const spans = Array.isArray(d.spans) && d.spans.length ? d.spans : d.first && d.last ? [[d.first, d.last]] : [];
+  // Passio's listed hours (the learned files idle.json and service_seen.json are keyed by them), never the posted ones
+  const spans = Array.isArray(d.listed) && d.listed.length ? d.listed : Array.isArray(d.spans) && d.spans.length ? d.spans : d.first && d.last ? [[d.first, d.last]] : [];
   return spans.filter((s) => Array.isArray(s) && s.length >= 2).map((s) => s[0] + "-" + s[1]).join(",");
 }
