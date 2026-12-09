@@ -1,0 +1,30 @@
+name: Posted schedule check
+# Weekly: is data/posted_schedule.json still what the University posts (tools/check_posted.py)? The app's schedules follow
+# that file (tools/posted_schedule.py, owner 2026-12-08), so a failed run means the page changed: re-read it, update the
+# file, run python tools/test_posted.py, push (docs/POSTED-SCHEDULE.md). An unreadable page only warns.
+on:
+  schedule: [{ cron: "23 14 * * 1" }]   # Mondays 8:23 AM Chicago (CST)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["data/posted_schedule.json", "tools/check_posted.py", ".github/workflows/posted-check.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: posted-check
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: The University's posted shuttle schedule vs data/posted_schedule.json
+        run: |
+          set +e
+          python tools/check_posted.py > "$RUNNER_TEMP/check.txt" 2>&1; rc=$?
+          cat "$RUNNER_TEMP/check.txt"
+          { echo '```'; cat "$RUNNER_TEMP/check.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
