@@ -7,7 +7,8 @@ on:
   push:
     branches: [main]
     paths: ["tools/**", ".github/workflows/collect.yml", ".github/workflows/archive.yml",
-             ".github/workflows/collector-tests.yml", "data/route_patterns.json", "data/calendar.json"]
+             ".github/workflows/collector-tests.yml", "data/route_patterns.json", "data/calendar.json",
+             "data/posted_schedule.json"]
   pull_request:
     paths: ["tools/**", ".github/workflows/collect.yml", ".github/workflows/archive.yml"]
   workflow_dispatch:
@@ -46,6 +47,8 @@ jobs:
           python tools/test_db_audit.py
       - name: Timetable for Directions' Leave at (tools/build_gtfs.py build_timetable -> web/data/timetable.json)
         run: python tools/test_timetable.py
+      - name: UChicago's posted schedule over Passio's timetable (tools/posted_schedule.py, build_gtfs.py --posted)
+        run: python tools/test_posted.py
       - name: Flagged lines registry (tools/flag_lines.py -> data/labeled/flags/flagged_lines.csv, docs/FLAGGED-LINES.md)
         run: python tools/test_flag_lines.py
       - name: Collection flags (tools/collection_flags.py -> data/labeled/flags/collection_flags.csv, data/labeled/collection/)

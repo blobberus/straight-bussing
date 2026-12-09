@@ -19,9 +19,9 @@ jobs:
         with: { python-version: "3.11" }
       - name: Check the offline shell (every file the app loads is in web/sw.js PRECACHE)
         run: python tools/test_precache.py
-      - name: Refresh schedule data (Passio GTFS; keeps the committed web/data on failure)
+      - name: Refresh schedule data (Passio GTFS + UChicago's posted schedule, data/posted_schedule.json; keeps the committed web/data on failure)
         run: |
-          python tools/build_gtfs.py || {
+          python tools/build_gtfs.py --posted || {
             echo "::warning title=GTFS refresh failed::deploying the committed web/data/*.json"
             git checkout -- web/data
           }
