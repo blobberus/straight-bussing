@@ -1716,6 +1716,9 @@ sb-v2-97).
   yesterday's: "Wednesday"), calendar changes applied (an extra day shows its own timetable as "today"; a cancelled day
   that weekday's regular one: "Thursdays"), else the first weekday with service ("Mondays"). The "Scheduled buses by
   hour" bars use the same day now; before, a holiday showed the regular weekday's bars as "today".
+- **Superseded 2026-12-08** (owner: "laid out in a confusing way"): the view below became the Schedule card (week, "How
+  often" with the time range first, the last bus, all times, then the bars on the same day), see "The posted schedule"
+  at the end of this file. The rule (hourlyHeadways) is unchanged and still words windows the page posts no pace for.
 - **View** (`ui/views/route.js renderHeadways`, css/route.css `.r-freq`): inside Hours & service, right after the bars
   (shown even when the bars are not: one bus all day), so a closed route shows it first too: "Schedule by hour, today",
   a card with one row per range (how often semibold on the left, the times right-aligned in tabular numbers, wrapping
@@ -1955,6 +1958,20 @@ sb-v2-97).
   stations behind it wait for the next trip). `schedGhosts` finds those places: a Scheduled time later than the next
   station's. The page lists "Scheduled bus between X and Y, not live" above the stops and draws a dashed marker with a
   clock on the rail, never a filled bus. sw `sb-v2-159`, `sb-v2-160`.
-- **Keeping it right.** Re-check the page every quarter and after Passio changes its timetable. Edit
+- **Posted hours for riders, Passio's listed hours for the display rules.** Where the posted hours differ, a service.json
+  day keeps Passio's spans as `listed` (`posted_service(..., raw)`). Riders read the posted ones: hours, Scheduled
+  now / until, no-live-location texts, Lines by Time, the bus menu, the demo. `core/schedule.js isListedNow` (Kit the
+  same) is what the rules tuned and replayed on Passio's hours keep reading:
+  - which buses are in service (core/operating.js rule 3: a 53rd bus finishing its 6:00 PM trip at 6:05 PM stays on
+    the map without a Passio prediction; DC-034 watch);
+  - operator detour alerts (core/offroute.js inListedHours, also used by core/idle.js);
+  - the est. chain (core/eta.js);
+  - planner headways.
+
+  `hoursKey` reads `listed` too, so idle.json and service_seen.json, keyed by Passio's hours, keep applying.
+  sw `sb-v2-161`.
+- **Keeping it right.** `.github/workflows/posted-check.yml` runs `tools/check_posted.py` every Monday: each route's
+  listing and final-departure sentence must still be on the page word for word, and the page must still list 15 UGo
+  shuttles. A failed run means the page changed. Also re-check after Passio changes its timetable. Edit
   data/posted_schedule.json (its `checked` date too) and run `python tools/test_posted.py`. The deploy rebuilds
   web/data.
