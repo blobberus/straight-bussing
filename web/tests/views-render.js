@@ -240,6 +240,7 @@ test("about: unofficial, official contact, privacy hosts, version, theme control
   const h = renderAbout();
   for (const s of ["unofficial", "773.702.8181", "safety-security.uchicago.edu/Transportation", "photon.komoot.io", "routing.openstreetmap.de", "valhalla1.openstreetmap.de", "Version", "OpenStreetMap"]) ok(h.includes(s), s);
   // privacy honesty (taste audit 15.3): never "location stays on this device" next to a bullet that sends walking endpoints
+  ok(h.includes("follow the University's posted shuttle schedule") && h.includes("Passio's timetable within those hours"), "where scheduled hours come from (2026-12-08)");
   ok(!h.includes("stays on this device") && h.includes("live location is never stored or sent") && h.includes("only the start and end of each walking leg"), "location wording is consistent");
   // the policy and support pages on the same site (App Store 5.1.1 asks for a reachable policy; iOS links them too)
   ok(h.includes('href="privacy.html"') && h.includes(`href="support.html?contact=1&amp;app=web&amp;v=${encodeURIComponent(APP_VERSION)}"`), "privacy policy + contact support (app details for the form) links");

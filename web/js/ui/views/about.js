@@ -47,7 +47,7 @@ ${usageConfigured() ? `  <li>${esc(ABOUT_USAGE)}</li>
 </ul>
 <p class="v-sec"><a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="support.html?contact=1&amp;app=web&amp;v=${esc(encodeURIComponent(APP_VERSION))}" target="_blank" rel="noopener">Contact support</a></p>
 <h3 class="v-h">How times work</h3>
-<p class="v-sec">Arrival times come from the live shuttle feed. Ride, wait and total times in Directions are estimates from schedules and live predictions, and each one says where it came from. If the feed is late or down, the app tells you.</p>
+<p class="v-sec">Arrival times come from the live shuttle feed. Ride, wait and total times in Directions are estimates from schedules and live predictions, and each one says where it came from. If the feed is late or down, the app tells you. Scheduled hours and how often each line runs follow the University's posted shuttle schedule; scheduled times come from Passio's timetable within those hours, and buses often don't keep to them.</p>
 <h3 class="v-h">Credits</h3>
 <ul class="v-plain v-sec">
   <li>Live and schedule data: public Passio GTFS and GTFS-Realtime feeds.</li>
