@@ -25,7 +25,7 @@ import { arrivalsFor } from "./arrivals.js";
 import { routeOrder } from "./notify.js";
 import { stopTimes, matchTimes, TRIP } from "./tripprogress.js";
 import { hav } from "./geo.js";
-import { isScheduledNow } from "./schedule.js";
+import { isListedNow } from "./schedule.js";
 import { instancesBetween, instAt, AHEAD_S } from "./timetable.js";
 import { TRANSITION_TIMES } from "./seen.js";
 import { predict } from "./predict.js";
@@ -272,7 +272,7 @@ function computeBusTimes(S, bus, now, ride0) {
   for (let k = 0; k < ids.length; k++) {
     const x = times[k];
     if (!x || num(x.t) == null) continue;
-    if (x.est && k > lastLive && isScheduledNow(S.service, rid, x.t) === false) break;   // the bus leaves service
+    if (x.est && k > lastLive && isListedNow(S.service, rid, x.t) === false) break;   // the bus leaves service (Passio's listed hours)
     const prev = out.length ? out[out.length - 1].t : now;
     out.push({ stopId: ids[k], idx: idxs[k], t: x.est ? Math.max(now, prev, x.t - EST_EARLY_S) : x.t, kind: x.est ? "est" : "live", away: k });
   }

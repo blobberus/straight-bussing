@@ -44,7 +44,7 @@
  * E27b rule (plus FAST). After a reload the clocks start again (a hide CONFIRM_S or NEAR_S late, or at the second report
  * beyond FAST_M; never a wrong one).
  */
-import { isScheduledNow, localParts } from "./schedule.js";
+import { isListedNow, localParts } from "./schedule.js";
 import { activeAlerts, alertRouteIds, alertText } from "./arrivals.js";
 import { transitionAt, TRANSITION_MAX_M, TOWARD_M } from "./seen.js";
 
@@ -212,10 +212,10 @@ export function offDistance(lines, pts, lat, lon) {
  * @returns {boolean|null} null when the route has no schedule data
  */
 export function inListedHours(service, rid, t, padS = HOURS_PAD_S) {
-  const now = isScheduledNow(service || {}, String(rid), t);
+  const now = isListedNow(service || {}, String(rid), t);   // Passio's listed hours (core/schedule.js), as tuned
   if (now !== false) return now;
   for (let k = 300; k <= padS; k += 300) {
-    if (isScheduledNow(service, String(rid), t - k) || isScheduledNow(service, String(rid), t + k)) return true;
+    if (isListedNow(service, String(rid), t - k) || isListedNow(service, String(rid), t + k)) return true;
   }
   return false;
 }

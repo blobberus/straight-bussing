@@ -2,7 +2,9 @@
 // way. They are also not following the posted proper schedule on the UChicago bus schedule."): core/schedule.js postedOf,
 // scheduleRows, untimedWindows, timesRows, untimedText and the view's source line. iOS Kit PostedScheduleTests: the same cases.
 import { test, eq, ok } from "./lib.js";
-import { postedOf, scheduleRows, untimedWindows, timesRows, untimedText, headwayLine, clockMin } from "../js/core/schedule.js";
+import { postedOf, scheduleRows, untimedWindows, timesRows, untimedText, headwayLine, clockMin, isScheduledNow, isListedNow, hoursKey, scheduledUntil } from "../js/core/schedule.js";
+import { isOperating } from "../js/core/operating.js";
+import { inListedHours } from "../js/core/offroute.js";
 import { sourceFoot, headwayNote } from "../js/ui/views/route.js";
 
 const day = { first: "16:00", last: "24:00", trips: 1, buses: Array(24).fill(1), spans: [["16:00", "24:00"]] };
@@ -60,4 +62,26 @@ test("posted: the source line and the disclaimer say where the schedule comes fr
   eq(sourceFoot({}, null), "Hours and bus counts come from the official published schedule. Live service may differ.");
   eq(headwayNote("Harper Court", true), "Posted schedule, times at Harper Court. Buses often don't keep to this schedule, so go by the live times when buses are running.");
   ok(!/[–—]/.test(good + bad), "no dash characters");
+});
+
+// Posted hours for riders, Passio's listed hours for the display rules tuned on them (2026-12-08): the 53rd's posted
+// 7 AM to 6 PM, Passio's 7:00 AM to 7:25 PM kept as "listed" (tools/build_gtfs.py posted_service).
+const WD = { first: "07:00", last: "18:00", trips: 28, buses: Array(24).fill(1), spans: [["07:00", "18:00"]], listed: [["07:00", "19:25"]] };
+const EXPRESS = { routes: { E: { days: { mon: WD, tue: WD, wed: WD, thu: WD, fri: WD, sat: null, sun: null }, exceptions: [] } } };
+const WED = (h, m) => Date.UTC(2026, 9, 14, h + 5, m) / 1000;   // Wed 2026-10-14, Chicago CDT
+
+test("posted: riders read the posted hours; the display rules read Passio's listed hours", () => {
+  eq([isScheduledNow(EXPRESS, "E", WED(17, 50)), isScheduledNow(EXPRESS, "E", WED(18, 5))], [true, false], "posted: until 6:00 PM");
+  eq(scheduledUntil(EXPRESS, "E", WED(17, 50)), "18:00");
+  eq([isListedNow(EXPRESS, "E", WED(18, 5)), isListedNow(EXPRESS, "E", WED(19, 30))], [true, false], "listed: until 7:25 PM");
+  eq(hoursKey(EXPRESS, "E", "2026-10-14", "wed"), "07:00-19:25", "the learned files (idle.json, service_seen.json) keep their key");
+  eq(inListedHours(EXPRESS, "E", WED(18, 5)), true, "an operator detour alert still counts after the posted end");
+  const bus = { position: { latitude: 41.8, longitude: -87.6 }, timestamp: WED(18, 5), trip: { route_id: "E", trip_id: "t" }, vehicle: { id: "v" } };
+  ok(isOperating(bus, { routes: { E: {} }, service: EXPRESS, trips: [], feedTs: WED(18, 5), nowS: WED(18, 5), staticLoaded: true }),
+    "a bus finishing the 6:00 PM trip stays shown with no Passio prediction");
+  ok(!isOperating({ ...bus, timestamp: WED(19, 40) }, { routes: { E: {} }, service: EXPRESS, trips: [], feedTs: WED(19, 40), nowS: WED(19, 40), staticLoaded: true }),
+    "past Passio's listed hours with no prediction: not in service, as before");
+  const plain = { routes: { E: { days: { wed: { first: "07:00", last: "18:00", spans: [["07:00", "18:00"]] } }, exceptions: [] } } };
+  eq([isListedNow(plain, "E", WED(18, 5)), hoursKey(plain, "E", "2026-10-14", "wed")], [false, "07:00-18:00"], "no listed hours: the day's own");
+  eq(isListedNow({ routes: {} }, "E", WED(12, 0)), null, "no schedule data");
 });

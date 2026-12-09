@@ -10,7 +10,7 @@
  *     wrong phone clock cannot hide or show buses; a whole-feed outage is flagged by staleLevel instead).
  *     Passio keeps "ghost" vehicles hours after they stop reporting.
  *  2. Known route: its route_id is in the static network (unknown ids are garage moves or test units).
- *  3. In service: its route is scheduled right now (core/schedule.js isScheduledNow), OR its trip still
+ *  3. In service: its route is inside Passio's listed hours (core/schedule.js isListedNow), OR its trip still
  *     has a live prediction for a stop it has not reached (finishing a late last trip). A bus on a route
  *     that is out of service with no predictions is heading to the garage or parked.
  * Before static data loads, only rule 1 applies (rules 2-3 need routes and the schedule).
@@ -20,7 +20,7 @@
  * service ended early; we cannot tell which, so views must not say "no shuttles running" / "not running"
  * then (scheduledRoutes, silentService, scheduledNoLive, silentText below).
  */
-import { isScheduledNow, scheduledUntil, clock12 } from "./schedule.js";
+import { isScheduledNow, isListedNow, scheduledUntil, clock12 } from "./schedule.js";
 import { liveUnknown } from "./arrivals.js";
 
 /** Seconds after which a vehicle's last report means it is not operating. */
@@ -63,7 +63,8 @@ export function isOperating(bus, ctx = {}) {
   if (!ctx.staticLoaded) return true;
   const rid = bus.trip?.route_id;
   if (rid == null || !ctx.routes || !ctx.routes[rid]) return false;   // 2. not a route we know
-  const scheduled = isScheduledNow(ctx.service || {}, String(rid), Number(ctx.nowS) || ref);
+  // Passio's listed hours, not the posted ones (2026-12-08): a bus finishing the last posted trip stays shown
+  const scheduled = isListedNow(ctx.service || {}, String(rid), Number(ctx.nowS) || ref);
   if (scheduled !== false) return true;                               // 3. in service (or no schedule data)
   return hasLivePrediction(bus, ctx.trips, Number(ctx.nowS) || ref);  //    finishing a late trip
 }

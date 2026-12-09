@@ -42,7 +42,7 @@
 import { hav, WALK_M_PER_MIN as WALK_M_MIN, WALK_DETOUR as DETOUR } from "./geo.js";
 import { nowS } from "./time.js";
 import { pickOptions, walkTotals, walkFirst } from "./rank.js";
-import { isScheduledNow } from "./schedule.js";
+import { isListedNow } from "./schedule.js";
 import { instancesBetween, departureIndex, reachAt, AHEAD_S } from "./timetable.js";
 
 const MAX_WALK = 800, MAX_WALK_FAR = 1600, XFER_M = 150, BUS_M_MIN = 18000 / 60;
@@ -150,7 +150,7 @@ function makeCtx({ data, predict, walkMins, timetable, t0 }) {
     }
     const n = nBuses[rid];
     if (!n) return null;
-    if (D.service && isScheduledNow(D.service, rid, readyT) === false) return null;   // past its listed hours: live times only
+    if (D.service && isListedNow(D.service, rid, readyT) === false) return null;   // past its listed hours: live times only
     const min = Math.min(HEADWAY_CAP, Math.max(1, cycleMin(seq) / n / 2));
     return { min, live: false, t: readyT + min * 60, tu: null };
   };
