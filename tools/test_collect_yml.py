@@ -297,6 +297,49 @@ def the_tag_moves_even_when_github_refuses_a_workflow_change():
             assert git(origin, "rev-parse", "collector-ok").strip() == new and "collector-ok: " in r.stdout, r.stdout
 
 
+@test
+def archive_yml_passes_the_rotated_arrivals_parts_to_arrivals():
+    """DC-033 item 4: archive.yml's archive step gave archive_day.py the rotated parts after --gtfs-store, so they were
+    stray arguments and the archive stopped at arrivals.csv's first rotation (Dec 8). Its bash, run with a stand-in
+    python, must hand every part to --arrivals, live file first, and the real parser must take them."""
+    import argparse, archive_day
+    d = Path(tempfile.mkdtemp())
+    gt = d / "databranch" / "data" / "ground_truth"
+    (gt / "archive").mkdir(parents=True)
+    for f in ("arrivals.csv", "archive/arrivals-20261208-1449.csv", "archive/arrivals-20270201-0900.csv", "gtfs_versions.csv", "alerts.csv"):
+        (gt / f).write_text("epoch\n", encoding="utf-8")
+    body = step((ROOT / ".github" / "workflows" / "archive.yml").read_text(encoding="utf-8"), "Archive finished service days")
+    stub = 'python() { printf "%s\\n" "$@" > args.txt; }\n'
+    bash = shutil.which("bash") or r"C:\Program Files\Git\bin\bash.exe"
+    env = dict(os.environ, RUNNER_TEMP=str(d / "tmp"), DAY="", REPLACE="false")
+    r = subprocess.run([bash, "-c", stub + body], cwd=d, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    args = (d / "args.txt").read_text(encoding="utf-8").split("\n")[:-1]
+    i = args.index("--arrivals")
+    files = []
+    for x in args[i + 1:]:
+        if x.startswith("--"):
+            break
+        files.append(x)
+    assert files == ["databranch/data/ground_truth/arrivals.csv", "databranch/data/ground_truth/archive/arrivals-20261208-1449.csv",
+                     "databranch/data/ground_truth/archive/arrivals-20270201-0900.csv"], args
+    assert args[0] == "tools/archive_day.py", args
+    real = argparse.ArgumentParser.parse_args
+    seen = {}
+
+    def grab(self, a=None, ns=None):
+        seen["ns"] = real(self, a, ns)
+        raise SystemExit(0)
+    argparse.ArgumentParser.parse_args = grab
+    try:
+        archive_day.main(args[1:])
+    except SystemExit:
+        pass
+    finally:
+        argparse.ArgumentParser.parse_args = real
+    assert seen["ns"].arrivals == files, seen
+
+
 def main():
     if not (shutil.which("bash") or Path(r"C:\Program Files\Git\bin\bash.exe").exists()):
         print("ok 0/0 tests (no bash here)")
