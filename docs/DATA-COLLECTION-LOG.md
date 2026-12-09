@@ -126,7 +126,7 @@ Central 4 to 9 PM (posted every 15 to 30 min, the app keeps Passio's 15 min trip
 
 Status: **fixed** (the app's schedule data, 664aeb96; the route page layout in progress), item 5 **watch**.
 
-### DC-033 arrivals.csv's first rotation (40 MB, about Dec 8 to 10) would have relabeled every bus change and cut the weekly findings and learned.json to the rows since the rotation (fixed before it happened)
+### DC-033 arrivals.csv's first rotation (40 MB, about Dec 8 to 10) would have relabeled every bus change and cut the weekly findings and learned.json to the rows since the rotation (fixed before it happened); when it came (Dec 8) it broke the daily archive's arguments (open)
 
 Found on 2026-12-01 while checking what was left from Nov 30 ("Next: arrivals.csv rotates at 40 MB ~Dec 8-10
 (watch)"). `merge_arrivals.py --rotate-mb 40` (collect.yml) moves `data/ground_truth/arrivals.csv` to
@@ -160,6 +160,43 @@ lasting / returned_min counts did not drop, that the next findings run's `fetch:
 the parts, and that `monitor.py status` and the health issue read the whole log. Manual work: a script given a lone
 `git show origin/data:data/ground_truth/arrivals.csv` after the rotation sees only the newest rows; join
 `data/ground_truth/archive/arrivals-*.csv` first (docs/DATA.md).
+
+**Watch result (2026-12-08): the rotation happened Tue Dec 8 at 8:49 AM; items 1 and 2 held, item 3 waits for Mon Dec
+14, and the daily archive broke (item 4, open).** The 8:50 AM merge (data `61b7f7ee`) moved 186,128 rows (40.0 MB,
+through 8:49:18 AM) to `archive/arrivals-20261208-1449.csv` and restarted arrivals.csv with the header; the next merge
+(9:30 AM) added the first new rows. Times Chicago.
+- bus_changes.csv (item 1): before (`0f81d56a`, 8:09 AM merge), at the rotation (`61b7f7ee`) and at 6:40 PM
+  (`6e12cff4`): 1,265 / 1,266 / 1,300 drops, lasting 1,028 / 1,028 / 1,053, returned_min set on 473 / 474 / 487;
+  every row of 8:09 AM is still there with the same values (0 changed, 0 gone), and the drops logged after the
+  rotation got their labels (0 blank by 6:40 PM). Held.
+- learned.json (item 2): fitted on 149,439 arrivals before, 149,613 at the rotation, 151,582 at 6:40 PM (span 61.2 to
+  61.6 days). Held.
+- The weekly findings (item 3): the Monday Dec 7 run started Dec 8 5:46 AM UTC (its cron 12 h late), before the
+  rotation. The first run on the rotated log is Mon Dec 14: check its `fetch: arrivals.csv` row count against the
+  parts then. Not yet tested.
+- The data repo's sync.py: the public copy holds both parts (Dec 8, 53rd Street Express: 82 rows from the part + 354
+  from the live file = 436 in `data/arrivals/2026-12-08/`; Dec 7: 430 = 430).
+- `monitor.py status` (6:44 PM): HEALTHY, coverage 100% since Dec 7 6:44 PM. Its data line ("arrivals.csv 0.53 MB,
+  ~2,449 rows") counts only the live file now; the newest arrival is right, and between a rotation and the next merge
+  (header only) it shows none and raises no alarm. Cosmetic, not changed.
+- The `collector-health` issue #1: no data gap, thin-day or detector alarm from the rotation (health.py reads the
+  parts); reopened Dec 8 4:03 PM for the archive job only (item 4).
+
+4. **The daily archive passes the rotated parts where `archive_day.py` cannot take them (open; found 2026-12-08, not
+   fixed here: collector code).** Run `48172014448` (the Dec 8 schedule, 4:02 PM) failed in "Archive finished service
+   days": `archive_day.py: error: unrecognized arguments: databranch/data/ground_truth/archive/arrivals-20261208-1449.csv`.
+   archive.yml builds `--arrivals <live file>`, then `--gtfs-versions ... --gtfs-store ...`, then appends each
+   `archive/arrivals-*.csv`: since f8f0f863 (Nov 1) those two options sit between `--arrivals` (nargs `*`) and the
+   parts, so the parts land as stray arguments. It never showed because no part existed until today. Impact: Dec 7 is
+   not archived (the release holds Dec 6 and before; no eta, raw-polls, pred-updates, bus-changes, alerts or gtfs
+   asset for Dec 7), and every later day fails the same way until the step is fixed. Nothing is lost while the run
+   artifacts last (90 days; the job catches up 85 days); health.py's archive check will list Dec 7 from Dec 9 (it checks days up to two days back).
+   Fix: in archive.yml move the `for f in databranch/data/ground_truth/archive/arrivals-*.csv` loop to right after the
+   first `args=(...)` line (a second `--arrivals` would replace the first, not add to it), then dispatch archive.yml
+   once. DC-033's list above counted archive.yml among the readers that already join the parts: it passes them, in the
+   wrong place.
+
+Status: **open** (item 4); items 1, 2 and the public copy held; item 3 **watch** until Mon Dec 14.
 
 ### DC-032 Checkup 2026-11-30: healthy through Thanksgiving Break; the data repo's sync chain (the outside watchdog) stopped 5 days on a run GitHub left queued (fixed; the collect chain guarded too); a parked bus raised a false alarm, two backstops in lockstep left 98 s, break days went unchecked (all fixed); the timetable does not expire on Dec 1
 Owner (2026-11-30): "Run a data collection check and revise goal files accordingly along with data breakdown." This
