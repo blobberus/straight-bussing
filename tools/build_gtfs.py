@@ -480,6 +480,55 @@ def route_aliases(trips, routes):
     return {r: sorted(v) for r, v in out.items()}
 
 
+def load_sched(z):
+    """stop_times.txt -> (trip_id -> [(seq, stop_id)], trip_id -> [(seq, stop_id, arr_s, dep_s, shape_dist)])."""
+    stimes = defaultdict(list)
+    sched = defaultdict(list)
+    for st in rows(z, "stop_times.txt"):
+        stimes[st["trip_id"]].append((int(st["stop_sequence"]), st["stop_id"]))
+        a, d = hms(st.get("arrival_time")), hms(st.get("departure_time"))
+        a = d if a is None else a
+        d = a if d is None else d
+        try:
+            dist = float(st.get("shape_dist_traveled") or "")
+        except ValueError:
+            dist = None
+        sched[st["trip_id"]].append((int(st["stop_sequence"]), st["stop_id"], a, d, dist))
+    return stimes, sched
+
+
+def posted_service(service, posted):
+    """service.json after the posted schedule (tools/posted_schedule.py): each posted route gets "posted" (days, hours,
+    windows, last, from, text: the page's own words) and, on its posted days, the posted hours as first / last / spans
+    (so "Scheduled until" and the hours read like the University's page, not like the last scheduled stop of a trip
+    that left at the final departure) with its bus counts kept to the hours inside them."""
+    import posted_schedule as PS
+    info = PS.service_info(posted)
+    service["posted"] = {"source": posted.get("source", ""), "checked": posted.get("checked", "")}
+
+    def fit(day, p):
+        if not day:
+            return day
+        hours = [[a, b] for a, b in p["hours"]] or day.get("spans")
+        mins = [(PS.hm(a), PS.hm(b)) for a, b in hours]
+        def inside(h):
+            return any(a < s + 60 and s < b for a, b in mins for s in (h * 60, h * 60 + 1440))
+        day = dict(day, first=hours[0][0], last=hours[-1][1], spans=hours)
+        day["buses"] = [n if inside(h) else 0 for h, n in enumerate(day.get("buses") or [0] * 24)]
+        return day
+
+    for rid, p in info.items():
+        r = service["routes"].get(rid)
+        if not r:
+            continue
+        r["posted"] = p
+        for k in DAY_KEYS:
+            r["days"][k] = fit(r["days"].get(k), p) if k in p["days"] else None
+        for e in r.get("exceptions", []):
+            e["hours"] = fit(e.get("hours"), p)
+    return service
+
+
 def dump(name, obj):
     (OUT / name).write_text(json.dumps(obj, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
@@ -493,6 +542,10 @@ def main(argv=None):
     ap.add_argument("--zip", help="a local google_transit.zip instead of downloading Passio's")
     ap.add_argument("--out", help="write the JSON files here instead of web/data")
     ap.add_argument("--patterns", help="write route_patterns.json here instead of data/route_patterns.json")
+    ap.add_argument("--posted", nargs="?", const=str(Path(__file__).resolve().parent.parent / "data" / "posted_schedule.json"),
+                    help="apply UChicago's posted schedule (default data/posted_schedule.json; tools/posted_schedule.py) "
+                         "to service.json and timetable.json: the site and the app (pages.yml). The collector and "
+                         "replays leave it off and keep Passio's raw timetable")
     ap.add_argument("--save-zip", help="also keep the zip it built from here (collect.yml records the timetable version: "
                                        "tools/gtfs_versions.py)")
     a = ap.parse_args(argv)
@@ -555,18 +608,7 @@ def main(argv=None):
                 break
 
     # representative trip per route: the one with most stop_times
-    stimes = defaultdict(list)
-    sched = defaultdict(list)  # trip_id -> [(seq, stop_id, arr_s, dep_s)]
-    for st in rows(z, "stop_times.txt"):
-        stimes[st["trip_id"]].append((int(st["stop_sequence"]), st["stop_id"]))
-        a, d = hms(st.get("arrival_time")), hms(st.get("departure_time"))
-        a = d if a is None else a
-        d = a if d is None else d
-        try:
-            dist = float(st.get("shape_dist_traveled") or "")
-        except ValueError:
-            dist = None
-        sched[st["trip_id"]].append((int(st["stop_sequence"]), st["stop_id"], a, d, dist))
+    stimes, sched = load_sched(z)
     best = {}
     for t in trips:
         n = len(stimes.get(t["trip_id"], ()))
@@ -578,11 +620,28 @@ def main(argv=None):
         sys.exit(f"GTFS zip looks empty ({len(routes)} routes, {len(stops)} stops, {len(route_stops)} routed); "
                  "web/data left unchanged")
 
+    # the posted schedule (--posted) changes only the timetable files; routes, stops, shapes, segments and the
+    # collector's route_patterns.json always come from Passio's own trips
+    zt, ttrips, tsched, tfreqs, posted = z, trips, sched, rows(z, "frequencies.txt"), None
+    if a.posted:
+        import posted_schedule as PS
+        posted = PS.load(a.posted)
+        cal_path = Path(a.posted).resolve().parent / "calendar.json"
+        calendar = json.loads(cal_path.read_text(encoding="utf-8")) if cal_path.exists() else None
+        zt, report = PS.apply(z, posted, calendar)
+        ttrips, (_, tsched), tfreqs = rows(zt, "trips.txt"), load_sched(zt), rows(zt, "frequencies.txt")
+        for rid, x in sorted(report.items()):
+            if any(x.values()):
+                print(f"posted {rid:>7} {routes.get(rid, {}).get('long', '')[:26]:26} dropped {x['dropped']:>3} "
+                      f"added {x['added']:>2} cut {x['truncated']:>2} days {','.join(x['days']) or '-'} breaks {x['breaks']}")
+    service = build_service(zt, ttrips, tsched, tfreqs, route_stops=route_stops)
+    if posted:
+        service = posted_service(service, posted)
     # build everything first, then write: a failure part-way leaves the committed web/data/*.json intact
     out = {"routes.json": routes, "stops.json": stops, "shapes.json": dict(shapes), "route_stops.json": route_stops,
            "segments.json": {"v": 1, "routes": build_segments(trips, route_stops, sched, rows(z, "frequencies.txt"))},
-           "service.json": build_service(z, trips, sched, rows(z, "frequencies.txt"), route_stops=route_stops),
-           "timetable.json": build_timetable(z, trips, sched, rows(z, "frequencies.txt")),   # Directions' "Leave at"
+           "service.json": service,
+           "timetable.json": build_timetable(zt, ttrips, tsched, tfreqs),   # Directions' "Leave at"
            "meta.json": {"generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "source": URL}}
     for name, obj in out.items():
         dump(name, obj)
