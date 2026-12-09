@@ -62,7 +62,8 @@ struct RouteDetailView: View {
         let ghosts = spots.isEmpty ? RouteText.schedGhosts(cells.map(\.row), loop: loop) : []
         let schedule = RouteScheduleView(rid: rid, day: Self.localDay(model.now), t: model.now, alertIds: routeAlerts.map(\.id),
                                          version: model.staticVersion).equatable()
-        return ScrollView {
+        return ScrollViewReader { proxy in
+        ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
                     if n > 0 { LiveDot(level: model.staleLevel) }
@@ -180,6 +181,13 @@ struct RouteDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
+        }
+        // CI gallery (`-screen schedule`): the page opens at its Schedule section
+        .task(id: rid) {
+            guard model.config.screen == "schedule" else { return }
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            proxy.scrollTo(RouteScheduleView.anchor, anchor: .top)
+        }
         }
         // the pick lasts while the page is open and the map still draws the bus
         .onChange(of: drawnPick?.id) { _, v in if v == nil, model.selectedBus?.rid == rid { model.selectedBus = nil } }
@@ -333,6 +341,8 @@ struct RouteScheduleView: View, Equatable {
     let alertIds: [String]
     /// `AppModel.staticVersion`: a newer schedule downloaded while this page is open redraws it.
     var version = 0
+    /// The section title's scroll id (`-screen schedule` opens the page there).
+    static let anchor = "route-schedule"
 
     nonisolated static func == (a: RouteScheduleView, b: RouteScheduleView) -> Bool {
         a.rid == b.rid && a.day == b.day && a.alertIds == b.alertIds && a.version == b.version
@@ -344,7 +354,7 @@ struct RouteScheduleView: View, Equatable {
         let alerts = model.alerts.filter { alertIds.contains($0.id) }
         let has = Schedule.routeService(svc, rid) != nil
         if has || !alerts.isEmpty {
-            SectionTitle(text: "Schedule")
+            SectionTitle(text: "Schedule").id(Self.anchor)
             let changes = Schedule.upcomingChanges(svc, rid, t)
             if !changes.isEmpty || !alerts.isEmpty {
                 Text("Schedule changes").font(.subheadline.weight(.semibold)).padding(.top, 4).accessibilityAddTraits(.isHeader)

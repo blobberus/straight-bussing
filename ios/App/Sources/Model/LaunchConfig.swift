@@ -4,7 +4,8 @@ import StraightBussingKit
 /// Launch arguments (used by CI to drive the simulator deterministically):
 ///   -demo                 simulated buses (DemoFeed), fixed location on campus, separate prefs storage. No demo
 ///                         label anywhere (screenshots look like real use); the Settings switch is what riders get
-///   -screen <name>        open a screen: current | trip | routes | route | bus (a bus menu) | myroutes | directions | stop |
+///   -screen <name>        open a screen: current | trip | routes | route | schedule (the 53rd Street Express route page at
+///                         its Schedule card) | bus (a bus menu) | myroutes | directions | stop |
 ///                         settings | settingsdemo | liveactivity | about | alerts | pick | search | custom |
 ///                         editor | order | near ("Show my location": the map closer in) |
 ///                         tripstop (UI test: a stop opened during a started trip) |
@@ -53,6 +54,7 @@ enum DemoConfig {
     static let destinationLabel = "Chipotle"
     static let favoriteStops = ["8579", "8633"]   // Reynolds Club, Regenstein Library (N)
     static let routeForDetail = "1077"           // East
+    static let routeForSchedule = "4346"         // 53rd Street Express (`-screen schedule`: the posted schedule's card)
     static let stopForDetail = "8579"
 
     /// `-nobus`: the shuttle operator's own help alert, word for word as the live serviceAlerts feed sends it (the

@@ -768,6 +768,8 @@ extension AppModel {
                 if let o = dir.result?.options.first(where: { !$0.busLegs.isEmpty }) { startTrip(o, label: demoDestination.label) }
             case "routes": select(.routes)
             case "route": select(.routes); push(.route(staticData.routes[DemoConfig.routeForDetail] != nil ? DemoConfig.routeForDetail : staticData.routeIds.first ?? ""))
+            case "schedule":   // the 53rd Street Express page at its Schedule card (CI gallery; RouteDetailView scrolls there)
+                select(.routes); push(.route(staticData.routes[DemoConfig.routeForSchedule] != nil ? DemoConfig.routeForSchedule : DemoConfig.routeForDetail))
             case "myroutes": select(.myroutes); apply(Custom.applyCustom(routeState, "demo-commute"))
             case "directions": _ = await openDirections(to: demoDestination)?.value
             case "stop": push(.stop(DemoConfig.stopForDetail))

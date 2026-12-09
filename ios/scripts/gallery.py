@@ -14,7 +14,7 @@ CAPTIONS = {
     "03-trip-full": "Trip timeline, sheet expanded: walk, bus stops with ETAs, walk",
     "04-directions": "Directions: options ranked least walking > earliest arrival > shortest wait",
     "05-routes": "Routes: eye toggles, Show all / Hide all, Edit map order, groups by live status",
-    "06-route": "Route detail: stops with next ETA, buses on the rail, hours & service",
+    "06-route": "Route detail: stops with next ETA, buses on the rail, the Schedule",
     "07-myroutes": "My Routes: custom routes (tap = show on map), favorites",
     "08-stop": "Stop detail: live arrivals, routes, directions from / to here",
     "09-settings": "Settings: theme, service alerts, bus alerts, Live Activity",
@@ -52,6 +52,7 @@ CAPTIONS = {
     "41-lines-by-time": "Lines by Time: date and time wheels, the lines the timetable has running then (UI test)",
     "42-feedback-button": "The feedback button under the locate button (accent tint, badge dot), until the rider gives feedback",
     "43-feedback-sheet": "The feedback sheet: the ask, Send feedback, the note that the button then disappears, I already gave feedback",
+    "45-schedule": "Route Schedule (53rd Street Express): the week's hours, how often with the time range first, the last bus and its stop, Show all times, the source line (the University's posted schedule)",
     "44-bus": "The bus menu (a bus tapped on the map): where it heads and when, next stops with live or est. times, the line's hours, See the whole route, Report and feedback grayed out",
 }
 
