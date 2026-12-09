@@ -492,10 +492,11 @@ function clockPair(a, b, fmt, join) {
 }
 
 /**
- * Words for one hourlyHeadways segment: text "Every 30 min" | "About every 20 min" | "1 trip" | "2 trips" | "No service";
+ * Words for one hourlyHeadways / scheduleRows segment: text "Every 30 min" | "About every 20 min" | "Every 15 to 30 min"
+ * (a posted range) | "1 trip" | "2 trips" | "No service";
  * when "7:00 to 10:00 AM" | "11:00 PM" | "6:00 and 7:00 PM"; say = what a screen reader hears ("Every 30 minutes, 7:00
  * to 10:00 AM"). Same words as the iOS Kit Schedule.headwayLine.
- * @param {{kind:string, from:number, to:number, min?:number, n?:number}} seg
+ * @param {{kind:string, from:number, to:number, min?:number, max?:number, n?:number}} seg
  * @param {(min:number) => string} [fmt] service-day minutes -> clock text (default clockMin, 12-hour)
  * @returns {{text:string, when:string, say:string}}
  */
@@ -507,6 +508,10 @@ export function headwayLine(seg, fmt = clockMin) {
     text = `${lead} ${seg.min} min`;
     say = `${lead} ${minutes(seg.min)}`;
     when = clockPair(seg.from, seg.to, fmt, " to ");
+  } else if (seg.kind === "range") {
+    text = `Every ${seg.min} to ${seg.max} min`;
+    say = `Every ${seg.min} to ${minutes(seg.max)}`;
+    when = clockPair(seg.from, seg.to, fmt, " to ");
   } else if (seg.kind === "trips") {
     text = say = seg.n === 1 ? "1 trip" : `${seg.n} trips`;
     when = seg.n === 1 ? fmt(seg.from) : clockPair(seg.from, seg.to, fmt, " and ");
@@ -515,6 +520,109 @@ export function headwayLine(seg, fmt = clockMin) {
     when = clockPair(seg.from, seg.to, fmt, " to ");
   }
   return { text, when, say: `${say}, ${when}` };
+}
+
+/* The posted schedule (owner 2026-12-08: "the bus schedules especially 53st are laid out in a confusing way. They are
+   also not following the posted proper schedule on the UChicago bus schedule."). web/data is built with the University's
+   posted schedule over Passio's timetable (tools/posted_schedule.py, data/posted_schedule.json): its hours are the days'
+   hours, and service.json keeps what the page says per route as "posted". The route page reads like that page: hours,
+   then how often, time range first, then the last bus. Same as the iOS Kit Schedule.posted / scheduleRows / timesRows. */
+
+const HHMM = /^(\d{1,2}):(\d{2})$/;
+const hhmmMin = (v) => { const m = HHMM.exec(String(v || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : NaN; };
+
+/**
+ * The posted schedule of a route (service.json routes[rid].posted), cleaned; null without one.
+ * @param {object} service
+ * @param {string} rid
+ * @returns {{days:string[], hours:number[][], windows:{from:number, to:number, every:number|null, max:number|null,
+ *   set:boolean}[], last:number|null, from:string, text:string}|null} minutes of the service day (>= 1440 after
+ *   midnight); every + max = a posted range ("every 15-30 min"); every alone without set = "approximately every"
+ */
+export function postedOf(service, rid) {
+  const p = routeService(service, rid)?.posted;
+  if (!p || typeof p !== "object" || !Array.isArray(p.windows)) return null;
+  const windows = [];
+  for (const w of p.windows) {
+    const a = hhmmMin(w && w.from), b = hhmmMin(w && w.to);
+    if (!(a < b)) continue;
+    const ev = w.every, range = Array.isArray(ev) && ev.length === 2 && ev.every((x) => Number.isInteger(x) && x > 0) && ev[0] < ev[1];
+    const every = range ? ev[0] : Number.isInteger(ev) && ev > 0 ? ev : null;
+    windows.push({ from: a, to: b, every, max: range ? ev[1] : null, set: w.set === true && every !== null && !range });
+  }
+  if (!windows.length) return null;
+  const hours = (Array.isArray(p.hours) ? p.hours : []).map((x) => (Array.isArray(x) ? [hhmmMin(x[0]), hhmmMin(x[1])] : [NaN, NaN])).filter(([a, b]) => a < b);
+  const last = hhmmMin(p.last);
+  return { days: Array.isArray(p.days) ? p.days.filter((k) => DAY_KEYS.includes(k)) : [], hours, windows: windows.sort((x, y) => x.from - y.from),
+    last: Number.isFinite(last) ? last : null, from: typeof p.from === "string" ? p.from : "", text: typeof p.text === "string" ? p.text : "" };
+}
+
+/**
+ * How often a bus comes on one service day, as rows for the route page: with a posted schedule one row per posted
+ * window, its time range first like the University's page ("7:00 to 8:00 AM" + "Every 30 min"): set times "Every N
+ * min" (kind every), a posted "approximately every N" "About every N min" (about), a posted range "Every 15 to 30 min"
+ * (range); a window with no posted pace reads the timetable's departures inside it (hourlyHeadways). Without one (or no
+ * departures that day): hourlyHeadways(deps), as before.
+ * @param {ReturnType<typeof postedOf>} posted
+ * @param {number[]} deps the day's departures (departures(day))
+ * @returns {{kind:string, from:number, to:number, min?:number, max?:number, n?:number}[]} headwayLine words each
+ */
+export function scheduleRows(posted, deps) {
+  const d = (Array.isArray(deps) ? deps : []).filter((x) => Number.isInteger(x) && x >= 0);
+  if (!posted || !d.length) return hourlyHeadways(d);
+  const out = [];
+  for (const w of posted.windows) {
+    if (w.max !== null) out.push({ kind: "range", from: w.from, to: w.to, min: w.every, max: w.max });
+    else if (w.every !== null) out.push({ kind: w.set ? "every" : "about", from: w.from, to: w.to, min: w.every });
+    else out.push(...hourlyHeadways(d.filter((m) => m >= w.from && m <= w.to)));
+  }
+  return out;
+}
+
+/**
+ * The windows whose times are not listed one by one: a posted pace without set times ("every 10-20 min",
+ * "approximately every 25 minutes"): the page posts no times for them, so the times table says so instead of listing
+ * Passio's minutes.
+ * @param {ReturnType<typeof postedOf>} posted
+ * @returns {{from:number, to:number, every:number, max:number|null}[]}
+ */
+export function untimedWindows(posted) {
+  return posted ? posted.windows.filter((w) => !w.set && w.every !== null) : [];
+}
+
+/**
+ * The times table's rows (owner 2026-11-09 "exactly what time of day the bus can be expected"; 2026-12-08 the posted
+ * schedule): departures by hour (hourRows), except inside a window with a posted pace but no set times, which is one
+ * row of its own instead ({note}, in time order).
+ * @param {ReturnType<typeof postedOf>} posted
+ * @param {number[]} deps
+ * @returns {({h:number, times:number[]}|{note:{from:number, to:number, every:number, max:number|null}})[]}
+ */
+export function timesRows(posted, deps) {
+  const un = untimedWindows(posted), out = [], shown = new Set();
+  // a departure at a window's end belongs to the window after it (9:00 PM starts "every 30 min"), unless none follows
+  const inside = (m) => un.find((w) => m >= w.from && (m < w.to || (m === w.to && !posted.windows.some((x) => x !== w && x.from === w.to)))) || null;
+  const d = [...new Set((Array.isArray(deps) ? deps : []).filter((x) => Number.isInteger(x) && x >= 0))].sort((a, b) => a - b);
+  for (const m of d) {
+    const w = inside(m);
+    if (w) {
+      if (!shown.has(w)) { shown.add(w); out.push({ note: w }); }
+      continue;
+    }
+    const h = Math.floor(m / 60), last = out[out.length - 1];
+    if (last && !last.note && last.h === h) last.times.push(m);
+    else out.push({ h, times: [m] });
+  }
+  return out;
+}
+
+/**
+ * Words for a times-table note row: "Every 15 to 30 min, no set times" / "About every 25 min, no set times".
+ * @param {{every:number, max:number|null}} w
+ * @returns {string}
+ */
+export function untimedText(w) {
+  return (w.max !== null ? `Every ${w.every} to ${w.max} min` : `About every ${w.every} min`) + ", no set times";
 }
 
 /* All times by hour (owner 2026-11-09: "expandable to show exactly what time of day the bus can be expected. The table
