@@ -201,6 +201,23 @@ def test_status_counts_the_rotated_arrivals_parts():
     assert m.parts_text([], 210) == ""
 
 
+def test_status_names_the_weekly_posted_schedule_check():
+    """The University's posted schedule page is checked every Monday (posted-check.yml): status says when and whether it
+    matched; a failed check (the page changed) is a warning with what to do; a cancelled run is not a page change."""
+    m = load_monitor(TOOLS.parent)
+    now = m.epoch("2026-12-15T15:00:00Z")
+    run = lambda c, at="2026-12-14T14:23:00Z", s="completed": {"status": s, "conclusion": c, "run_started_at": at,
+                                                               "created_at": at, "html_url": "https://x/1"}
+    line, issue = m.posted_check([run("success")], now)
+    assert line.endswith("matched") and "2026-12-14" in line and issue is None, line
+    line, issue = m.posted_check([run(None, s="in_progress"), run("failure")], now)
+    assert line.endswith("CHANGED") and issue[0] == 1 and "data/posted_schedule.json" in issue[2] and "https://x/1" in issue[2], issue
+    assert m.posted_check([run("cancelled")], now)[1] is None
+    line, issue = m.posted_check([run("success", at="2026-12-01T14:23:00Z")], now)
+    assert issue and issue[0] == 1 and "no check" in issue[1], issue
+    assert m.posted_check([], now)[1] is None and m.posted_check(None, now)[0].startswith("posted    no check")
+
+
 def test_coverage_math():
     m = load_monitor(TOOLS.parent)
     iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
