@@ -384,6 +384,34 @@ final class HeadwayTests: XCTestCase {
         }
     }
 
+    /// Every route's Schedule card at every hour of a real week (web route-hourly.js "every route's Schedule card at every
+    /// hour of a week of real data reads cleanly"): no "nil" / "NaN" in the words, Show all times except where every
+    /// window has a posted pace and no set times, a Next mark only with a "Next scheduled bus" line, and "Now:" only
+    /// inside a window with no set times.
+    func testEveryRoutesScheduleCardAtEveryHourOfARealWeekReadsCleanly() {
+        let S = TS.real.data, mon = utc("2026-12-07T06:00:00Z")   // Mon Dec 7, 12:00 AM CST
+        var cards = 0
+        for rid in S.service.routes.keys.sorted() {
+            let untimed = Schedule.postedOf(S.service, rid).map { p in p.windows.allSatisfy { !$0.set && $0.every != nil } } ?? false
+            for hr in 0..<(7 * 24) {
+                let t = mon + Double(hr * 3600 + 7 * 60)   // :07 past each hour
+                guard let p = RouteText.scheduleCard(S.service, rid: rid, now: t, tabId: nil, stops: S.stops, clock: Schedule.clockMin)?.plan else { continue }
+                cards += 1
+                let words = ([p.title, p.dayNote, p.last, p.disclaimer] + p.lines.flatMap { [$0.when, $0.text, $0.say] }).joined(separator: " | ")
+                XCTAssertNil(words.range(of: #"\bnil\b|NaN|undefined|\bnull\b"#, options: .regularExpression), "\(rid) \(hr): \(words)")
+                if untimed { XCTAssertFalse(p.showTimes, "\(rid) \(hr): Show all times on a route with no set times") }
+                let tbl = RouteText.timesTable(p.timesTab, deps: p.deps, posted: p.posted, now: t, h24: false, clock: Schedule.clockMin)
+                if tbl.rows.contains(where: { $0.next != nil }) {
+                    XCTAssertTrue(tbl.line.hasPrefix("Next scheduled bus "), "\(rid) \(hr): a Next mark with \"\(tbl.line)\"")
+                }
+                if tbl.line.hasPrefix("Now: ") {
+                    XCTAssertTrue(tbl.rows.contains { $0.untimed != nil && $0.now }, "\(rid) \(hr): \"\(tbl.line)\" outside a window with no set times")
+                }
+            }
+        }
+        XCTAssertGreaterThan(cards, 300)
+    }
+
     func testRealServiceJsonCarriesDepartures() {
         let svc = TS.real.data.service
         var n = 0
