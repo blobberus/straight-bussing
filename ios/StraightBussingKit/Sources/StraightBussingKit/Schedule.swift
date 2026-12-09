@@ -69,6 +69,13 @@ public enum Schedule {
         return raw.compactMap { x in x.count >= 2 && mins(x[0]) != nil && mins(x[1]) != nil ? (x[0], x[1]) : nil }
     }
 
+    /// Passio's listed hours of a day entry (web listedOf): `listed` where web/data follows the posted schedule and they
+    /// differ, else its spans. The display rules tuned on them read these (`isListedNow`, `Idle.hoursKey`).
+    static func listedOf(_ day: ServiceDay?) -> [(String, String)] {
+        if let l = day?.listed, !l.isEmpty { return spansOf(ServiceDay(spans: l)) }
+        return spansOf(day)
+    }
+
     /// '7:00 AM to 11:30 PM' (windows joined with ', '), or 'No service'.
     static func spanLabel(_ day: ServiceDay?) -> String {
         let s = spansOf(day)
@@ -195,11 +202,12 @@ public enum Schedule {
         }
     }
 
-    /// The service window (from, to) containing `t`: today's, else yesterday's after-midnight tail.
-    static func windowAt(_ r: RouteService, _ t: Double) -> (String, String)? {
+    /// The service window (from, to) containing `t`: today's, else yesterday's after-midnight tail. `listed`: Passio's
+    /// listed hours (`listedOf`) instead of the posted ones riders read.
+    static func windowAt(_ r: RouteService, _ t: Double, listed: Bool = false) -> (String, String)? {
         let p = localParts(t)
         func find(_ day: ServiceDay?, _ m: Int) -> (String, String)? {
-            spansOf(day).first { s in m >= mins(s.0)! && m < mins(s.1)! }
+            (listed ? listedOf(day) : spansOf(day)).first { s in m >= mins(s.0)! && m < mins(s.1)! }
         }
         return find(dayFor(r, isoDate(p)).day, p.min) ?? find(dayFor(r, isoDate(p, days: -1)).day, p.min + 1440)
     }
@@ -209,6 +217,17 @@ public enum Schedule {
     public static func isScheduledNow(_ service: ServiceData?, _ rid: String, _ t: Double) -> Bool? {
         guard let r = routeService(service, rid) else { return nil }
         return windowAt(r, t) != nil
+    }
+
+    /// Is `t` inside Passio's listed hours (a day's `listed`, else its hours; web core/schedule.js isListedNow)? The posted
+    /// schedule (owner 2026-12-08) is what riders read (`isScheduledNow`); the display rules tuned and replayed on Passio's
+    /// listed hours keep these: a bus counts as in service (`Operating.isOperating`), an operator detour alert exempts it
+    /// (`OffRoute.inListedHours`), a bus is idle past its time (`Idle`), an estimate chain stops where the bus leaves
+    /// service (`StationTimes`), the planner's headways. Without `listed` it is `isScheduledNow`. nil when there is no
+    /// schedule data.
+    public static func isListedNow(_ service: ServiceData?, _ rid: String, _ t: Double) -> Bool? {
+        guard let r = routeService(service, rid) else { return nil }
+        return windowAt(r, t, listed: true) != nil
     }
 
     /// End of the scheduled service window the route is in at `t`: 'HH:MM', may be >= 24:00 (format with

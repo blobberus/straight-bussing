@@ -7,7 +7,8 @@ import Foundation
 /// A bus is operating when ALL hold:
 ///  1. Fresh position: its last report is at most `staleS` older than the feed itself (feed clock).
 ///  2. Known route: its route id is in the static network.
-///  3. In service: its route is scheduled now, OR its trip still has a live prediction it has not reached.
+///  3. In service: its route is inside Passio's listed hours (`Schedule.isListedNow`, 2026-12-08: not the posted ones,
+///     so a bus finishing the last posted trip stays shown), OR its trip still has a live prediction it has not reached.
 /// Before static data loads, only rule 1 applies.
 public enum Operating {
     /// Seconds after which a vehicle's last report means it is not operating.
@@ -46,7 +47,7 @@ public enum Operating {
         if !ctx.staticLoaded { return true }
         guard let rid = bus.trip.routeId, ctx.routes[rid] != nil else { return false }          // 2. unknown route
         let when = ctx.now != 0 ? ctx.now : ref
-        if Schedule.isScheduledNow(ctx.service, rid, when) != false { return true }              // 3. in service
+        if Schedule.isListedNow(ctx.service, rid, when) != false { return true }                 // 3. in service (Passio's listed hours)
         return hasLivePrediction(bus, ctx.trips, when)                                           //    late last trip
     }
 

@@ -179,12 +179,13 @@ public enum OffRoute {
     }
 
     /// Inside the route's listed hours at `t`, padded `padS` at both ends (checked every 5 min); nil without schedule data.
+    /// Passio's listed hours (`Schedule.isListedNow`), as tuned, never the posted ones riders read (2026-12-08).
     public static func inListedHours(_ service: ServiceData?, _ rid: String, _ t: Double, padS: Double = hoursPadS) -> Bool? {
-        let now = Schedule.isScheduledNow(service, rid, t)
+        let now = Schedule.isListedNow(service, rid, t)
         if now != false { return now }
         var k = 300.0
         while k <= padS {
-            if Schedule.isScheduledNow(service, rid, t - k) == true || Schedule.isScheduledNow(service, rid, t + k) == true { return true }
+            if Schedule.isListedNow(service, rid, t - k) == true || Schedule.isListedNow(service, rid, t + k) == true { return true }
             k += 300
         }
         return false

@@ -164,7 +164,7 @@ public enum Planner {
                 return Wait(min: max(0, (L.t - readyT) / 60), live: true, t: L.t, tu: L.tu)
             }
             guard let n = nBuses[rid], n > 0 else { return nil }
-            if let service, Schedule.isScheduledNow(service, rid, readyT) == false { return nil }   // past its listed hours: live times only
+            if let service, Schedule.isListedNow(service, rid, readyT) == false { return nil }   // past Passio's listed hours: live times only
             let min = Swift.min(Planner.headwayCap, Swift.max(1, cycleMin(rid, seq) / Double(n) / 2))
             return Wait(min: min, live: false, t: readyT + min * 60, tu: nil)
         }

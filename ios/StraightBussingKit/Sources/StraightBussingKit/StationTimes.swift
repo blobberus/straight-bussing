@@ -277,7 +277,7 @@ public enum StationTimes {
         var out: [BusTime] = []
         for k in ids.indices {
             guard k < times.count, let x = times[k], x.t.isFinite else { continue }
-            if x.est && k > lastLive && Schedule.isScheduledNow(S.service, rid, x.t) == false { break }   // the bus leaves service
+            if x.est && k > lastLive && Schedule.isListedNow(S.service, rid, x.t) == false { break }   // the bus leaves service (Passio's listed hours)
             let prev = out.last?.t ?? now
             out.append(BusTime(stopId: ids[k], idx: idxs[k], t: x.est ? max(now, prev, x.t - estEarlyS) : x.t, kind: x.est ? .est : .live, away: k))
         }

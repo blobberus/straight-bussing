@@ -139,13 +139,16 @@ public enum Idle {
     }
 
     /// The route's listed hours on a service day as 'HH:MM-HH:MM' windows joined by ','; nil without schedule data.
+    /// Passio's `listed` hours where web/data follows the posted schedule (2026-12-08; web core/schedule.js hoursKey): the
+    /// learned files idle.json and service_seen.json are keyed by them, never by the posted ones.
     public static func hoursKey(_ service: ServiceData?, _ rid: String, iso: String, day: String) -> String? {
         guard let r = Schedule.routeService(service, rid) else { return nil }
         let d: ServiceDay?
         if let e = r.exceptions.first(where: { $0.date == iso }) { d = e.hours } else { d = r.days[day] }
         guard let d else { return "" }
         let spans: [[String]]
-        if let s = d.spans, !s.isEmpty { spans = s }
+        if let l = d.listed, !l.isEmpty { spans = l }
+        else if let s = d.spans, !s.isEmpty { spans = s }
         else if let f = d.first, let l = d.last, !f.isEmpty, !l.isEmpty { spans = [[f, l]] }
         else { spans = [] }
         return spans.filter { $0.count >= 2 }.map { $0[0] + "-" + $0[1] }.joined(separator: ",")
