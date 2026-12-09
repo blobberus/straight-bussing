@@ -50,7 +50,7 @@ struct AboutView: View {
                     }
                 }
                 SectionTitle(text: "How times work")
-                Text("Arrival times come from the live shuttle feed. Ride, wait and total times in Directions are estimates from schedules and live predictions, and each one says where it came from. If the feed is late or down, the app tells you.")
+                Text("Arrival times come from the live shuttle feed. Ride, wait and total times in Directions are estimates from schedules and live predictions, and each one says where it came from. If the feed is late or down, the app tells you. Scheduled hours and how often each line runs follow the University's posted shuttle schedule; scheduled times come from Passio's timetable within those hours, and buses often don't keep to them.")
                     .font(.subheadline).foregroundStyle(Palette.text2)
                 SectionTitle(text: "Credits")
                 Card {
