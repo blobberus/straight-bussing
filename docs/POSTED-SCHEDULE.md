@@ -141,6 +141,10 @@ rule 2 cannot remove it until one is added).
 2. **University holidays.** The page says no service on University-honored holidays; not applied. On Thanksgiving the
    night lines ran (the operator's alert said so) and the weekday lines did not, and `data/calendar.json` holds only
    the class calendar's holidays. Apply it, and from which list of holidays?
+   This is the one gap over winter break: the page says "All other shuttles run year-round, except on
+   University-honored holidays", so from Dec 12 to Jan 3 every line but the South Loop Shuttle keeps its posted
+   schedule, which is what the app shows (Passio's timetable has no break days either). Only the holidays inside the
+   break (the University's own list) would show a line as scheduled when it is not.
 3. **North, East and Central, 4 to 9 PM.** Posted every 15 to 30 min; the app keeps Passio's 15 min trips (so
    "Leave at" plans on a bus every 15 min). On weekdays the logged buses came every 30 min (1 bus); on weekends East and
    Central often ran 2 buses 4 to 8 PM. Keep it, or plan on every 30 min on weekdays?
