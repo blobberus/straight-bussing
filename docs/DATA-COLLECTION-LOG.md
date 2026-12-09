@@ -123,6 +123,11 @@ chain and the planner's headways read, so they behave exactly as before Dec 8; `
 idle.json and service_seen.json (keyed by Passio's hours) keep applying. Riders still read the posted hours. Test
 "riders read the posted hours; the display rules read Passio's listed hours" (web/tests/route-posted.js): a 53rd
 Street Express bus at 6:05 PM with no Passio prediction stays in service. Status: **fixed** (web, sw sb-v2-161).
+One gap found the same evening: a day only the posted schedule removes (the South Loop Shuttle's 7 break days, Dec 12
+to Jan 2) had no hours at all, so the display rules saw it as out of hours where Passio still lists 6:00 PM to 12:55
+AM (a reporting bus without a Passio prediction would have been hidden, and idle.json / service_seen.json had no key).
+Such an exception now carries Passio's hours as `listed` (build_gtfs e41b9c77, web/data e3eae45f), read by
+`isListedNow` and `hoursKey` (55d00321, sw sb-v2-165; Kit on branch ios-fix3). Riders still see no service.
 
 **6. For the owner** (`docs/POSTED-SCHEDULE.md` "Owner questions"): the South Loop Shuttle on breaks (posted none; it
 ran on Thanksgiving Break; the app now shows none on the winter break Fridays and Saturdays, Dec 12 to Jan 2);
