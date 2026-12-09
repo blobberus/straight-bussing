@@ -138,6 +138,37 @@ test("route page: the Schedule card on real data (service.json + stops.json, the
     "inside the window with no set times 9:00 PM is not marked Next either");
 });
 
+test("route page: every route's Schedule card at every hour of a week of real data reads cleanly", async () => {
+  // a sweep over the committed web/data (the posted schedule): no "undefined", "NaN" or "null" in the words, Show all
+  // times except where every window has a posted pace and no set times (Midway Metra posts no pace: Passio's times),
+  // opened tables with exactly one line above them, a Next mark only
+  // with a "Next scheduled bus" line, and "Now:" only inside a window with no set times
+  const [svc, stops] = await Promise.all(["service", "stops"].map(async (f) => (await fetch(`../data/${f}.json`, { cache: "no-store" })).json()));
+  const MON = utc("2026-12-07T06:00:00Z");   // Mon Dec 7, 12:00 AM CST
+  let cards = 0;
+  for (const rid of Object.keys(svc.routes)) {
+    const posted = svc.routes[rid].posted;
+    const untimed = !!posted && posted.windows.every((w) => !w.set && w.every != null);
+    for (let hr = 0; hr < 7 * 24; hr += 1) {
+      const t = MON + hr * 3600 + 7 * 60;   // :07 past each hour
+      const b = document.createElement("div");
+      b.innerHTML = renderService(fixture({ service: svc, stops, freq: { rid, open: true } }), rid, t);
+      const words = b.textContent;
+      ok(!/undefined|NaN|\bnull\b/.test(words), `${rid} ${hr}: ${words.match(/.{0,40}(undefined|NaN|null).{0,20}/)?.[0]}`);
+      if (!b.querySelector(".r-freq .r-flist")) continue;
+      cards++;
+      const more = b.querySelector(".r-fmore");
+      if (untimed) ok(!more, `${rid} ${hr}: Show all times on a route with no set times`);
+      const next = b.querySelectorAll(".r-fnext");
+      if (b.querySelector("#r-ftimes") && b.querySelector("#r-ftimes tr.is-now")) ok(next.length === 1, `${rid} ${hr}: ${next.length} lines above the table`);
+      const line = next[0] ? next[0].textContent : "";
+      if (b.querySelector("#r-ftimes .r-tm.is-next")) ok(line.startsWith("Next scheduled bus "), `${rid} ${hr}: Next mark with "${line}"`);
+      if (line.startsWith("Now: ")) ok(!!b.querySelector("#r-ftimes tr.is-untimed.is-now"), `${rid} ${hr}: "${line}" outside a window with no set times`);
+    }
+  }
+  ok(cards > 300, `${cards} cards checked`);
+});
+
 // ---- All times by hour (owner 2026-11-09: "expandable to show exactly what time of day the bus can be expected. The table
 // should highlight the current time. It can break it down between the weekday and weekend.")
 const WED_1005 = utc("2026-10-14T15:05:00Z"), WED_1930 = utc("2026-10-15T00:30:00Z");
