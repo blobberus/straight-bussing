@@ -105,6 +105,11 @@ final class PostedScheduleTests: XCTestCase {
         XCTAssertEqual(Schedule.untimedText(untimed(25, nil)), "About every 25 min, no set times")
         let red = Schedule.postedOf(svc(["hours": [["06:30", "21:00"]], "windows": [["from": "06:30", "to": "21:00", "every": [10, 20]] as [String: Any]]]), "N")
         XCTAssertEqual(Schedule.timesRows(red, [390, 400, 1260]).map { $0.noteWindow != nil }, [true], "the last departure at the end of the only window stays inside it")
+        XCTAssertEqual(Schedule.timesRows(red, [390, 400, 1268]).map { $0.noteWindow != nil }, [true],
+                       "a departure after the posted end (the Red Line's 9:08 PM at its stop) is the last window's tail, not a set time")
+        XCTAssertEqual(Schedule.timesRows(red, [385, 400]).map { $0.noteWindow != nil }, [true], "one before the posted start belongs to the first window")
+        XCTAssertEqual(Schedule.timesRows(p, Self.nightDeps + [1445]).last?.hourRow, Schedule.HourRow(h: 24, times: [1445]),
+                       "after the end of a window with set times it is still listed (a set-time trip reaching the stop late)")
         XCTAssertEqual(Schedule.timesRows(nil, [420, 450]).map { $0.hourRow?.h }, [7], "no posted schedule: every departure by hour (hourRows)")
     }
 
@@ -122,6 +127,9 @@ final class PostedScheduleTests: XCTestCase {
         XCTAssertEqual(six.rows[0].say, "4:00 to 9:00 PM, now. Every 15 to 30 minutes, no set times")
         XCTAssertEqual(six.rows[1].minutes, [":00", ":30"])
         XCTAssertEqual(Set(six.rows.map(\.id)).count, 4, "unique row ids")
+        let early = RouteText.timesTable(tab, deps: Self.nightDeps, posted: p, now: TS.utc("2026-10-12T19:00:00Z"), h24: false, clock: Schedule.clockMin)   // Mon 2 PM
+        XCTAssertEqual(early.line, "Buses from 4:00 PM, every 15 to 30 min, no set times", "before 4 PM the next bus is in the window with no set times, not at 9:00 PM")
+        XCTAssertTrue(early.rows.allSatisfy { $0.next == nil }, "9:00 PM is not marked Next while buses come from 4 PM")
         let late = RouteText.timesTable(tab, deps: Self.nightDeps, posted: p, now: TS.utc("2026-10-13T02:15:00Z"), h24: false, clock: Schedule.clockMin)   // 9:15 PM
         XCTAssertEqual(late.line, "Next scheduled bus 9:30 PM")
         XCTAssertEqual(late.rows.first { $0.now }?.hour, "9 PM"); XCTAssertFalse(late.rows[0].now); XCTAssertEqual(late.rows[1].next, 1)
@@ -150,7 +158,7 @@ final class PostedScheduleTests: XCTestCase {
         XCTAssertNil(RouteText.sourceFoot(ServiceData(), posted: nil).url)
         XCTAssertEqual(RouteText.headwayNote("Harper Court", posted: true),
                        "Posted schedule, times at Harper Court. Buses often don't keep to this schedule, so go by the live times when buses are running.")
-        XCTAssertEqual([RouteText.isoText("2026-12-08"), RouteText.isoText("2026-13-08"), RouteText.isoText("soon"), RouteText.isoText("2026-1-8")], ["Dec 8, 2026", "", "", ""])
+        XCTAssertEqual([RouteText.isoText("2026-12-08"), RouteText.isoText("2026-13-08"), RouteText.isoText("soon"), RouteText.isoText("2026-1-8"), RouteText.isoText("2026-12-00")], ["Dec 8, 2026", "", "", "", ""])
         XCTAssertFalse((good.text + bad.text).contains { "\u{2013}\u{2014}".contains($0) }, "no dash characters")
     }
 
