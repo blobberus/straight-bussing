@@ -284,6 +284,28 @@ def the_posted_file_is_well_formed():
     assert isinstance(p.get("page_routes"), int) and p["page_routes"] >= len(p["routes"])
 
 
+@test
+def the_committed_web_data_follows_the_posted_file():
+    """The iPhone app bundles the committed web/data/service.json, and pages.yml deploys it when the GTFS refresh fails:
+    after an edit to data/posted_schedule.json it must be rebuilt (python tools/build_gtfs.py --posted) and committed
+    too, or the app would show the old posted schedule."""
+    posted = PS.load(ROOT / "data" / "posted_schedule.json")
+    svc = json.loads((ROOT / "web" / "data" / "service.json").read_text(encoding="utf-8"))
+    want = PS.service_info(posted)
+    assert svc.get("posted") == {"source": posted["source"], "checked": posted["checked"]}, svc.get("posted")
+    for rid, info in want.items():
+        r = svc["routes"].get(rid)
+        assert r is not None, (rid, "missing from web/data/service.json")
+        assert r.get("posted") == info, (rid, "rebuild web/data: python tools/build_gtfs.py --posted", r.get("posted"), info)
+        for k, d in r["days"].items():
+            if d is None:
+                continue
+            assert k in info["days"], (rid, k, "service on a day the University posts none")
+            assert d["spans"] == info["hours"], (rid, k, d["spans"], info["hours"])
+    extra = {x for x, r in svc["routes"].items() if r.get("posted")} - set(want)
+    assert not extra, ("posted blocks for routes the file no longer has", extra)
+
+
 PAGE = """<html><head><style>.x{}</style><script>var a = "Mon-Fri";</script></head><body>
 <h2>UGo Daytime Shuttle Routes</h2>
 <div><h3>53rd Street Express (YELLOW)</h3><p>Mon-Fri, 7am-6pm, 7am-8am every 30 min, 8am-10:30am every 15&nbsp;minutes,
