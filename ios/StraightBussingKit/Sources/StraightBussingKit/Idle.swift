@@ -144,7 +144,9 @@ public enum Idle {
     public static func hoursKey(_ service: ServiceData?, _ rid: String, iso: String, day: String) -> String? {
         guard let r = Schedule.routeService(service, rid) else { return nil }
         let d: ServiceDay?
-        if let e = r.exceptions.first(where: { $0.date == iso }) { d = e.hours } else { d = r.days[day] }
+        if let e = r.exceptions.first(where: { $0.date == iso }) {
+            d = e.hours ?? e.listed.flatMap { $0.isEmpty ? nil : ServiceDay(spans: $0) }   // a break day: Passio's hours, the files' key
+        } else { d = r.days[day] }
         guard let d else { return "" }
         let spans: [[String]]
         if let l = d.listed, !l.isEmpty { spans = l }
