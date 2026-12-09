@@ -1949,11 +1949,22 @@ sb-v2-97).
      - "Last bus 6:00 PM from Harper Court (NE Corner)";
      - Show all times, where a window with a posted pace but no set times is one row ("Every 15 to 30 min, no set
        times"), never Passio's minutes, and the button is hidden when nothing has set times (Red Line, Downtown
-       Campus Connector);
+       Campus Connector). A departure at a window's end belongs to the window after it; one before the first window
+       or after the last belongs to that window (the Red Line's 9:08 PM at its reference stop is the tail of its
+       posted 6:30 AM to 9:00 PM, 7e2c8b1c). The line above the table: "Now: Every 15 to 30 min, no set times"
+       inside such a window, "Buses from 4:00 PM, every 15 to 30 min, no set times" before one (and the set time
+       after it is not marked Next; North at 2 PM said "Next scheduled bus 9:00 PM", 1ebb2781), else "Next
+       scheduled bus ..." or "No more scheduled buses today.";
      - the disclaimer ("Posted schedule, times at ...").
   3. The bars for the same day.
-  4. "No schedule changes in the next 30 days."
-  5. The source line, with a link only to the University's page.
+  4. "No schedule changes in the next 30 days.", only with no calendar change and no listed alert (next to a detour
+     alert it read as all clear, 59c13e84).
+  5. The source line, with a link only to the University's page and its checked date (none when the date is not a
+     real one, 506f95a5).
+
+  sw `sb-v2-163`. iOS: `RouteText.scheduleCard` / `timesTable` / `sourceFoot`, RouteDetailView (af55bce0 to
+  cc67c46a; the four follow-ups on branch ios-fix until ios.yml is green). About's "How times work" says where the
+  hours come from (b6551cc9, sw `sb-v2-164`).
 - **Stop list.** With no live bus, the stations' Scheduled times jump back where the timetable has a bus out (the
   stations behind it wait for the next trip). `schedGhosts` finds those places: a Scheduled time later than the next
   station's. The page lists "Scheduled bus between X and Y, not live" above the stops and draws a dashed marker with a
@@ -1972,6 +1983,8 @@ sb-v2-97).
   sw `sb-v2-161`.
 - **Keeping it right.** `.github/workflows/posted-check.yml` runs `tools/check_posted.py` every Monday: each route's
   listing and final-departure sentence must still be on the page word for word, and the page must still list 15 UGo
-  shuttles. A failed run means the page changed. Also re-check after Passio changes its timetable. Edit
-  data/posted_schedule.json (its `checked` date too) and run `python tools/test_posted.py`. The deploy rebuilds
-  web/data.
+  shuttles. A failed run means the page changed; `python tools/monitor.py status` prints the last result (line
+  `posted`). Also re-check after Passio changes its timetable. Edit data/posted_schedule.json (its `checked` date too),
+  run `python tools/test_posted.py`, rebuild with `python tools/build_gtfs.py --posted` and commit web/data too:
+  test_posted fails when the committed service.json does not carry the file's blocks (the iPhone app bundles it and
+  pages.yml falls back to it).
