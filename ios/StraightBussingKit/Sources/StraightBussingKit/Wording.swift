@@ -595,7 +595,7 @@ public enum RouteText {
         let p = iso.split(separator: "-", omittingEmptySubsequences: false)
         guard p.count == 3, p[0].count == 4, p[1].count == 2, p[2].count == 2,
               p.allSatisfy({ $0.allSatisfy { $0.isASCII && $0.isNumber } }),
-              let m = Int(p[1]), let d = Int(p[2]), (1...12).contains(m) else { return "" }
+              let m = Int(p[1]), let d = Int(p[2]), (1...12).contains(m), (1...31).contains(d) else { return "" }
         return "\(Schedule.months[m - 1]) \(d), \(p[0])"
     }
 
@@ -772,7 +772,8 @@ public enum RouteText {
     /// hour then its departures as minutes, a window with a posted pace but no set times as ONE row of its own ("4:00 to
     /// 9:00 PM" "Every 15 to 30 min, no set times"; `Schedule.timesRows`), never Passio's minutes. On today's tab the
     /// current hour ("Now") and the next bus ("Next"), with the line above the table: "Now: Every 15 to 30 min, no set
-    /// times" inside such a window, else "Next scheduled bus 9:30 PM" or "No more scheduled buses today."; "" on other tabs.
+    /// times" inside such a window, before one "Buses from 4:00 PM, every 15 to 30 min, no set times" (and no Next mark on
+    /// the set time after it), else "Next scheduled bus 9:30 PM" or "No more scheduled buses today."; "" on other tabs.
     public static func timesTable(_ tab: Schedule.DayTab, deps: [Int]? = nil, posted: Schedule.Posted? = nil, now: Double, h24: Bool,
                                   clock: (Int) -> String = { TimeFmt.clockOfDay($0) }) -> (line: String, rows: [TimesRow]) {
         let deps = deps ?? Schedule.departures(tab.day)
@@ -783,11 +784,19 @@ public enum RouteText {
             nm = Schedule.nowMinute(deps, localMin: Schedule.localParts(now).min, yesterday: tab.yesterday, allDay: Schedule.allDay(tab.day))
             cur = nm / 60
             next = Schedule.nextDeparture(listed, now: nm)
-            if let w = entries.compactMap(\.noteWindow).first(where: { nm >= $0.from && nm < $0.to }) {
+            let notes = entries.compactMap(\.noteWindow)
+            // before a window with no set times (North at 2 PM: 4 to 9 PM every 15 to 30 min) the next bus is in it, not
+            // at the first set time after it (9:00 PM)
+            let ahead = notes.first { w in w.from > nm && (next.map { w.from < $0 } ?? true) }
+            if let w = notes.first(where: { nm >= $0.from && nm < $0.to }) {
                 line = "Now: " + Schedule.untimedText(w)
+            } else if let a = ahead {
+                let t = Schedule.untimedText(a)
+                line = "Buses from " + clock(a.from) + ", " + t.prefix(1).lowercased() + String(t.dropFirst())
             } else {
                 line = next.map { "Next scheduled bus " + clock($0) } ?? "No more scheduled buses today."
             }
+            if ahead != nil { next = nil }
         }
         let rows = entries.map { e -> TimesRow in
             switch e {
