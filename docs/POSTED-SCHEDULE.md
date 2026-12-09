@@ -138,6 +138,16 @@ rule 2 cannot remove it until one is added).
 1. **South Loop Shuttle on breaks.** The page says no service during academic breaks, but it ran on both Thanksgiving
    Break Saturdays. The app now shows no South Loop service on the winter break Fridays and Saturdays (Dec 12 to Jan
    2). Keep the posted rule, or show it as scheduled when it has run on recent breaks?
+   The logged nights (arrivals.csv with its rotated part, the service night ending 5 AM): Fri Nov 20 29 rows, Sat Nov
+   21 19, Fri Nov 27 (Thanksgiving's Friday, a University holiday) 4 rows, all after midnight, Sat Nov 28 23 (7:02 to
+   11:20 PM), every other Friday and Saturday since Oct 30 26 to 38. The break days come from `data/calendar.json`,
+   whose "break" ranges were drawn for the research features and pad the breaks: Thanksgiving's is Nov 21 to 29 ("with
+   the weekends around it"), so Sat Nov 21, a class weekend the shuttle served normally, would have been cut, and the
+   winter one starts Sat Dec 12, the day the College calendar says Autumn Quarter ends (finals end Fri Dec 11). So two
+   choices: which days count as the break (from the day after the quarter ends, Sun Dec 13, would give back Sat Dec 12
+   this week), and whether break Saturdays keep the shuttle (Nov 28 says it may run). Until then the app errs toward
+   no service for riders, while a South Loop bus that does report is shown as before Dec 8: on those days the display
+   rules keep Passio's listed hours (the exceptions' `listed`, e41b9c77 / 55d00321).
 2. **University holidays.** The page says no service on University-honored holidays; not applied. On Thanksgiving the
    night lines ran (the operator's alert said so) and the weekday lines did not, and `data/calendar.json` holds only
    the class calendar's holidays. Apply it, and from which list of holidays?
