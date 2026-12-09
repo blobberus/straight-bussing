@@ -99,7 +99,10 @@ starts are the same on weekdays; Sat Dec 12 loses Friend Center/Metra's 5 AM and
 Dec 13 Friend Center/Metra's 5 AM. Friend Center/Metra never ran on weekends, and on Saturdays the night lines keep the
 collector on from 3:15 PM to past midnight, so a South Loop bus is logged anyway (rule 1, a live bus). The hours' ends
 also shrink (the night lines 4:29 AM to 12 AM), so rule 3 ("feed unreadable during service: collect") ends at 12:30
-AM, when the feed is empty anyway. **Accepted**, no collector change. A local `python tools/build_gtfs.py` without
+AM, when the feed is empty anyway. **Accepted**, no collector change. Later the same evening (48014f88): with every
+changed day carrying Passio's hours as `listed` (break days too, item 5), the gate reads those, so it decides on
+Passio's timetable again: `day_spans` on the committed copy matches a raw build of the same zip on every day Dec 7 to
+Jan 10 except Friend Center/Metra's weekends (the posted schedule drops those days; 0 of 18 logged). A local `python tools/build_gtfs.py` without
 `--posted` and a commit of web/data would put Passio's hours back into the committed copy (the iPhone app's bundled
 schedule, the gate's input) while the site stays posted: POSTED-SCHEDULE.md says to build with `--posted`.
 
