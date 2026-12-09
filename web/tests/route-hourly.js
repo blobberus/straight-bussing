@@ -133,6 +133,9 @@ test("route page: the Schedule card on real data (service.json + stops.json, the
   eq(early.querySelector(".r-fnext").textContent, "Buses from 4:00 PM, every 15 to 30 min, no set times",
     "before 4 PM the next bus comes in the window with no set times, not at 9:00 PM");
   eq(early.querySelectorAll("#r-ftimes .r-tm.is-next").length, 0, "9:00 PM is not marked Next while buses come from 4 PM");
+  const inside = dom(renderService({ ...s, freq: { rid: "1075", open: true } }, "1075", WED_10AM + 8 * 3600));   // North, Wed 6 PM
+  eq([inside.querySelector(".r-fnext").textContent, inside.querySelectorAll("#r-ftimes .r-tm.is-next").length], ["Now: Every 15 to 30 min, no set times", 0],
+    "inside the window with no set times 9:00 PM is not marked Next either");
 });
 
 // ---- All times by hour (owner 2026-11-09: "expandable to show exactly what time of day the bus can be expected. The table

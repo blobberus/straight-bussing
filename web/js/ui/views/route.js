@@ -281,12 +281,12 @@ function timesTable(tab, deps, posted, name, now) {
     next = nextDeparture(listed, nm);
     const inUntimed = rows.find((r) => r.note && nm >= r.note.from && nm < r.note.to);
     // before a window with no set times (North at 2 PM: 4 to 9 PM every 15 to 30 min) the next bus is in that window,
-    // not at the first set time after it (9:00 PM), so that set time is not marked Next either
+    // not at the first set time after it (9:00 PM); inside one too. The Next mark only goes with "Next scheduled bus"
     const ahead = rows.find((r) => r.note && r.note.from > nm && (next === null || r.note.from < next));
     const say = (w) => untimedText(w).replace(/^./, (c) => c.toLowerCase());
     h += `<p class="r-fnext">${inUntimed ? esc(`Now: ${untimedText(inUntimed.note)}`) : ahead ? esc(`Buses from ${clockOfDay(ahead.note.from)}, ${say(ahead.note)}`)
       : next === null ? "No more scheduled buses today." : esc(`Next scheduled bus ${clockOfDay(next)}`)}</p>`;
-    if (ahead) next = null;
+    if (ahead || inUntimed) next = null;
   }
   const h24 = clock24(), hourText = (x) => (h24 ? String(x % 24).padStart(2, "0") : hourLabel(x));
   h += `<table class="r-ftab"><caption class="v-sr">${esc(`Scheduled times${name ? ` at ${name}` : ""}, by hour`)}</caption><tbody>`;
