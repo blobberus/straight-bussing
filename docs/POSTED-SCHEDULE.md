@@ -13,7 +13,8 @@ Files: `data/posted_schedule.json` (the page as data; its `_about` explains ever
 (applies it to Passio's GTFS; rules in its docstring), `tools/build_gtfs.py --posted` (builds `web/data` with it),
 `.github/workflows/pages.yml` (every deploy uses `--posted`), tests `tools/test_posted.py` (run by
 `collector-tests.yml`). Commits 27939b24, 9dd0d07e, bdf61d82, 822cd491, 664aeb96. The route page's schedule layout
-(the "confusing" part) is being redone on the web, then on iOS (docs/ARCHITECTURE.md).
+(the "confusing" part) is redone on the web (328a7be7, 4247f4af) and on iOS (af55bce0 to cc67c46a): section "The route
+page" below and docs/ARCHITECTURE.md "The posted schedule".
 
 ## Line by line
 
@@ -64,6 +65,36 @@ In `web/data/service.json` the posted hours become each route's hours ("Schedule
 counts by hour, which are kept to the hours), and each route gets a `posted` block with the page's own words.
 `web/data/timetable.json` (Directions' "Leave at", "Show all times") holds the kept trips. Routes, stops, shapes,
 `segments.json` and `data/route_patterns.json` always come from Passio's own trips.
+
+## The route page
+
+One "Schedule" section, in this order (web `ui/views/route.js renderService`, iOS `RouteDetailView`, same words):
+1. **Schedule changes**: calendar changes in the next 30 days and the route's operator alerts. With neither, "No
+   schedule changes in the next 30 days." comes near the end; never under a listed alert (next to a detour it read as
+   all clear).
+2. **One card**: the week ("Mon-Fri 7:00 AM to 6:00 PM", "Sat-Sun No service"); day tabs only for days with service;
+   "How often, today" with one row per posted window, time range first ("8:00 to 10:30 AM" "Every 15 min"; a posted
+   range "Every 15 to 30 min"; "approximately every 25" "About every 25 min"); "Last bus 6:00 PM from Harper Court (NE
+   Corner)"; Show all times (hidden when no window has set times).
+3. **Show all times**: the set times by hour. A window with a pace but no set times is ONE row ("4:00 to 9:00 PM" "Every
+   15 to 30 min, no set times"), never Passio's minutes; a departure at a window's end belongs to the window after it,
+   and one past the last window (the Red Line's 9:08 PM at its reference stop, posted to 9:00 PM) to the last one. The
+   line above the table: "Now: Every 15 to 30 min, no set times" inside such a window, "Buses from 4:00 PM, every 15 to
+   30 min, no set times" before one (North at 2 PM; the 9:00 PM set time is then not marked Next), else "Next scheduled
+   bus 9:30 PM" or "No more scheduled buses today.".
+4. The disclaimer ("Posted schedule, times at <stop>. Buses often don't keep to this schedule ..."), the bars for the
+   card's day, and the source line linking only to the University's page ("checked Dec 8, 2026"; no date when the
+   file's date is not a real one).
+
+With no live bus, the stop list shows each station's next scheduled time, and where a station's time is later than the
+next station's a row "Scheduled bus between X and Y, not live" plus a dashed clock marker on the rail says where the
+timetable puts a bus (`schedGhosts`); never next to a live bus.
+
+**Riders read the posted hours, the display rules read Passio's.** Where the posted hours differ, each service.json day
+keeps Passio's own hours as `listed`. `core/schedule.js isListedNow` (Kit `Schedule.isListedNow`) is what the
+in-service rule (operating.js rule 3), the off-route detour window and idle buses, the est. chain and the planner's
+headways read, so a 53rd Street Express bus finishing its 6:00 PM trip at 6:05 PM stays on the map; `hoursKey` reads
+`listed` too, so `idle.json` and `service_seen.json` (keyed by Passio's hours) still apply (DC-034 item 5).
 
 ## What it does not change
 
