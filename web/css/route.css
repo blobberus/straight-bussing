@@ -28,6 +28,13 @@
 .r-trans { display: block; color: var(--label); font-weight: var(--w-semibold); }   /* "Transitioning to new line" (core/seen.js) */
 .r-bus.is-picked, .v-tlbus.is-picked { outline: 2px solid var(--tint); outline-offset: 1px; }
 .r-dot { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+/* where the timetable puts a bus (route.js schedGhosts; owner 2026-12-08): no live bus, so a dashed outline, never a
+   filled bus, and its row is text (nothing to pick) */
+.r-busrow { display: flex; align-items: center; gap: var(--s-3); min-height: var(--tap); padding: var(--s-2) var(--inset-content); box-sizing: border-box; }
+.r-dot.is-sched { box-sizing: border-box; border: 1.5px dashed; background: none; }
+.r-bus.is-sched { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; padding: 0 4px;
+  border: 1.5px dashed; background: var(--bg-card); color: var(--label-2); }
+.r-bus.is-sched .ic { display: block; }
 
 /* the parallel bus rail: a thin line beside the stop line; chevrons = direction of travel */
 .r-tl .v-tlstop { padding-left: 68px; }
