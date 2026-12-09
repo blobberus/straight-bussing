@@ -78,6 +78,7 @@ export function cleanSlice(key, v) {
     } else if (key === 'service') {
       if (id === 'routes') out.routes = cleanServiceRoutes(x);
       else if (id === 'feed' || id === 'generated') out[id] = x;
+      else if (id === 'posted' && isObj(x)) out.posted = { source: String(x.source ?? ''), checked: String(x.checked ?? '') };   // the University's page (core/schedule.js postedOf)
     } else if (key === 'idle') {
       if (id === 'linger') out.linger = cleanLinger(x);
       else if (id === 'valid_until' || id === 'from' || id === 'to') out[id] = String(x);
@@ -193,6 +194,7 @@ function cleanServiceRoutes(v) {
     for (const k of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) days[k] = isObj(r.days[k]) ? r.days[k] : null;
     out[rid] = { days, exceptions: Array.isArray(r.exceptions) ? r.exceptions.filter(isObj) : [] };
     if (typeof r.at === 'string' && r.at) out[rid].at = r.at;   // reference stop of the days' dep lists (Schedule by hour)
+    if (isObj(r.posted)) out[rid].posted = r.posted;            // the posted schedule (tools/posted_schedule.py; core/schedule.js postedOf checks it)
   }
   return out;
 }
