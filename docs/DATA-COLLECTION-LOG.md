@@ -219,7 +219,13 @@ through 8:49:18 AM) to `archive/arrivals-20261208-1449.csv` and restarted arriva
    113100 prediction updates, 79736 position reports, 236288 table rows (11.1 MB gz), 55 bus drops (43 lasting), 2 alert
    versions -> release data-archive-2026-12"; Dec 6 and before already archived. No other workflow passes the parts.
 
-Status: items 1, 2, 4 and the public copy **fixed / held**; item 3 **watch** until Mon Dec 14.
+5. **Off-GitHub backup after the rotation (Dec 8, 9:09 PM).** `python tools/backup.py`: 48 new release assets
+   (72.7 MB), 345 files, 639 MB in the backup folder, 62 s; `--check` ok. It holds the rotated part
+   (`data-branch/data/ground_truth/archive/arrivals-20261208-1449.csv`, 40.2 MB) next to the live file: backup.py copies
+   every file on the data branch, so the parts need no change there. The one before was Nov 30 (542 MB). Next due
+   about Dec 15 to 22.
+
+Status: items 1, 2, 4, 5 and the public copy **fixed / held**; item 3 **watch** until Mon Dec 14.
 
 ### DC-032 Checkup 2026-11-30: healthy through Thanksgiving Break; the data repo's sync chain (the outside watchdog) stopped 5 days on a run GitHub left queued (fixed; the collect chain guarded too); a parked bus raised a false alarm, two backstops in lockstep left 98 s, break days went unchecked (all fixed); the timetable does not expire on Dec 1
 Owner (2026-11-30): "Run a data collection check and revise goal files accordingly along with data breakdown." This
