@@ -24,10 +24,10 @@ const DOW_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const TIME_TITLE = "Lines by Time";
 export const TIME_DESC = "Select a time to check when certain lines will be active. Lines that are active will be made visible on the current map.";
 export const TIME_PREFIX = "Lines active at";
-export const TIME_DISCLAIMER = "This is an estimate from the published timetable, not from live bus locations. It can be wrong on "
-  + "holidays, breaks and special events, during detours or bad weather, and when the operator changes service. A line can "
-  + "be scheduled and still not run: late at night the live map often shows no buses while the timetable lists night routes. "
-  + "Straight Bussing is unofficial, so check with the official service before you rely on it.";
+// the posted schedule (2026-12-08) ended the night routes' midnight to 4:30 AM trips the old wording warned about
+export const TIME_DISCLAIMER = "This is an estimate from the University's posted shuttle schedule, not from live bus locations. It can be "
+  + "wrong on holidays, breaks and special events, during detours or bad weather, and when the operator changes service. A line can "
+  + "be scheduled and still not run. Straight Bussing is unofficial, so check with the official service before you rely on it.";
 /** No line scheduled at the chosen time (on-screen, like Show running's "No lines are operating at this time."). */
 export const TIME_NONE = "No lines are scheduled at this time.";
 
