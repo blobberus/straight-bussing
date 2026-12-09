@@ -46,6 +46,9 @@ def changes(posted, text):
                 out.append((rid, f"{r.get('name', rid)}: no longer on the page: \"{ph}\""))
         if not r.get("check"):
             out.append((rid, f"{r.get('name', rid)}: no check phrase in data/posted_schedule.json"))
+    for ph in posted.get("check") or []:   # page-wide rules (no break days for the other lines rests on this one)
+        if norm(ph) not in text:
+            out.append(("*", f"no longer on the page: \"{ph}\""))
     want = posted.get("page_routes")
     got = len(LISTING.findall(ugo_part(text)))
     if isinstance(want, int) and got != want:

@@ -282,6 +282,7 @@ def the_posted_file_is_well_formed():
         assert all(R.window(g) == "set" for g in R.grid), rid
         assert r.get("check") and all(isinstance(x, str) and len(x) > 10 for x in r["check"]), (rid, "check phrases")
     assert isinstance(p.get("page_routes"), int) and p["page_routes"] >= len(p["routes"])
+    assert any("year-round" in x for x in p.get("check") or []), "the page-wide rule the break handling rests on"
 
 
 @test
@@ -337,6 +338,11 @@ def check_posted_names_a_changed_route_and_a_new_one():
     got = CP.changes(CHECKS, CP.page_text(more))
     assert got and got[0][0] == "*" and "3 UGo shuttles" in got[0][1], got
     assert CP.changes({"routes": {"9": {"name": "X"}}}, "") == [("9", "X: no check phrase in data/posted_schedule.json")]
+    wide = {**CHECKS, "check": ["All other shuttles run year-round, except on University-honored holidays."]}
+    page = PAGE.replace("</body>", "<p>All other shuttles run year-round, except on University-honored holidays.</p></body>")
+    assert CP.changes(wide, CP.page_text(page)) == [], "the page-wide rule found"
+    got = CP.changes(wide, CP.page_text(PAGE))
+    assert got == [("*", 'no longer on the page: "All other shuttles run year-round, except on University-honored holidays."')], got
 
 
 @test
