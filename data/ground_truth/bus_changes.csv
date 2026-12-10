@@ -2767,3 +2767,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5704,Downtown Campus Connector,1796875379,2026-12-09 22:02:59,drop,3,2,12647,132963,Gleacher Center,1796875379,874028,12642;12645,6,4,0,,,1,
 5704,Downtown Campus Connector,1796875706,2026-12-09 22:08:26,drop,2,1,12642,155005,S Lake Park Ave & E Hyde Park Blvd,1796875706,874028,12645,6,4,0,,,1,
 1076,South,1796876119,2026-12-09 22:15:19,drop,2,1,12644,8633,Regenstein Library (N),1796876119,501647,4322,2,2,0,,,1,
+6126,Apostolic/Drexel,1796882914,2026-12-10 00:08:34,drop,2,1,4317,8612,Goldblatt Pavilion,1796882914,676406,4324,3,0,0,,,,
