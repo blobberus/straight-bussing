@@ -2894,3 +2894,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5704,Downtown Campus Connector,1796995553,2026-12-11 07:25:53,add,4,5,12649,,,1796995853,874028,12647;4314;4320;4327,4,6,1,,,,0
 5699,Red Line/Arts Block,1796996148,2026-12-11 07:35:48,drop,3,2,4328,67598,Logan Center for Arts,1796996148,690454,12648;4318,2,2,0,,,1,
 5699,Red Line/Arts Block,1796996149,2026-12-11 07:35:49,add,2,3,4318,,,1796996456,690454,12648;4328,2,2,0,,,,0
+5704,Downtown Campus Connector,1797002999,2026-12-11 09:29:59,drop,5,4,12649,155006,E Randolph St & S Michigan Ave,1797002999,874028,12647;4314;4320;4327,6,6,0,,,,
