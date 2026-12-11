@@ -2869,3 +2869,5 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5699,Red Line/Arts Block,1796953785,2026-12-10 19:49:45,drop,3,2,12646,138836,Midway Plaisance & Cottage Grove,1796953785,690526,12648;4315,2,2,0,,,1,
 5704,Downtown Campus Connector,1796954240,2026-12-10 19:57:20,drop,4,3,12642,155006,E Randolph St & S Michigan Ave,1796954240,874028,12645;12647;12649,6,6,0,,14,0,
 5704,Downtown Campus Connector,1796955042,2026-12-10 20:10:42,add,3,4,12642,,,1796955353,874028,12645;12647;12649,6,6,0,,,,1
+6126,Apostolic/Drexel,1796956220,2026-12-10 20:30:20,add,2,3,12646,,,1796956522,676399,12643;4319,3,3,0,,,,0
+5699,Red Line/Arts Block,1796957453,2026-12-10 20:50:53,drop,2,1,12648,67603,Washington Park Arts Incubator,1796957453,690529,4315,2,2,0,,,,
