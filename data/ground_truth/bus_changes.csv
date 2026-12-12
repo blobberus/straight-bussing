@@ -2949,3 +2949,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5704,Downtown Campus Connector,1797036162,2026-12-11 18:42:42,drop,4,3,4314,132963,Gleacher Center,1797036162,874028,12642;12645;4317,6,6,0,,,1,
 5703,Midway Metra,1797036836,2026-12-11 18:53:56,drop,2,1,12648,8655,60th & Cottage Grove,1797036836,676445,4313,2,0,1,5699,17,0,
 5699,Red Line/Arts Block,1797037844,2026-12-11 19:10:44,add,2,3,12648,,,1797038156,690525,4315;4538,2,2,0,,,,0
+5699,Red Line/Arts Block,1797038631,2026-12-11 19:23:51,drop,3,2,4315,67599,Institute for Study of Ancient Cultures,1797038631,690524,12648;4538,2,2,0,,,1,
