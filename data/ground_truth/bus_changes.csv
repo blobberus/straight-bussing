@@ -2967,4 +2967,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5716,South Loop Shuttle,1797133504,2026-12-12 21:45:04,drop,2,1,4313,8579,Reynolds Club,1797133504,501794,4328,1,1,0,,,1,
 5716,South Loop Shuttle,1797133551,2026-12-12 21:45:51,add,1,2,4328,,,1797133859,501796,4313,1,1,0,,,,0
 5716,South Loop Shuttle,1797163330,2026-12-13 06:02:10,add,1,2,12648,,,1797163834,501799,4328,,,,,,,0
-5716,South Loop Shuttle,1797164080,2026-12-13 06:14:40,drop,2,1,12648,141882,57th St. & Metra (SB),1797164080,501799,4328,,,,,,,
+5716,South Loop Shuttle,1797164080,2026-12-13 06:14:40,drop,2,1,12648,141882,57th St. & Metra (SB),1797164080,501799,4328,,,,,,1,
