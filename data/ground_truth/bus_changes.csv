@@ -3613,3 +3613,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5703,Midway Metra,1797987326,2026-12-22 18:55:26,drop,2,1,12644,8655,60th & Cottage Grove,1797987326,676445,4313,2,0,1,5699,,1,
 5704,Downtown Campus Connector,1797987491,2026-12-22 18:58:11,drop,6,5,12646,140009,55th Street & University,1797987491,874028,12642;12645;12647;4327;4328,6,6,0,,,1,
 5699,Red Line/Arts Block,1797988166,2026-12-22 19:09:26,add,1,2,12644,,,1797988467,690525,4320,2,2,0,,,,0
+5699,Red Line/Arts Block,1797990870,2026-12-22 19:54:30,drop,2,1,12644,138836,Midway Plaisance & Cottage Grove,1797990870,690526,4320,2,2,0,,,,
