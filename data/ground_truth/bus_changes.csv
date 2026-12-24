@@ -3714,3 +3714,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5704,Downtown Campus Connector,1798084940,2026-12-23 22:02:20,drop,2,1,12645,132968,Roosevelt Station,1798084940,874028,12648,6,4,0,,,1,
 6126,Apostolic/Drexel,1798086482,2026-12-23 22:28:02,drop,2,1,4318,8613,Wyler Pavilion,1798086482,675921,4314,3,3,0,,23,0,
 6126,Apostolic/Drexel,1798087842,2026-12-23 22:50:42,add,1,2,4318,,,1798088145,675921,4314,3,3,0,,,,1
+6126,Apostolic/Drexel,1798092340,2026-12-24 00:05:40,drop,2,1,4318,8630,Levi Hall (W),1798092340,501492,4314,3,0,0,,,,
