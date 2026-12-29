@@ -3929,4 +3929,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5704,Downtown Campus Connector,1798517377,2026-12-28 22:09:37,drop,2,1,12648,132968,Roosevelt Station,1798517377,874028,12649,6,4,0,,,1,
 6126,Apostolic/Drexel,1798522362,2026-12-28 23:32:42,drop,2,1,4318,8615,Bernard Mitchell Hospital,1798522362,501491,4314,3,3,0,,17,0,
 6126,Apostolic/Drexel,1798523392,2026-12-28 23:49:52,add,1,2,4318,,,1798523692,501491,4314,3,3,0,,,,1
-6126,Apostolic/Drexel,1798524120,2026-12-29 00:02:00,drop,2,1,4318,8612,Goldblatt Pavilion,1798524120,501492,4314,3,0,0,,,,
+6126,Apostolic/Drexel,1798524120,2026-12-29 00:02:00,drop,2,1,4318,8612,Goldblatt Pavilion,1798524120,501492,4314,3,0,0,,,1,
