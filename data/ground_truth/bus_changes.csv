@@ -4097,4 +4097,5 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5704,Downtown Campus Connector,1798689788,2026-12-30 22:03:08,drop,4,3,12646,8612,Goldblatt Pavilion,1798689788,874028,12642;12649;4315,6,4,0,,,1,
 5704,Downtown Campus Connector,1798689793,2026-12-30 22:03:13,drop,3,2,12649,151793,S (Upper) Wacker Dr & W Adams St,1798689793,874028,12642;4315,6,4,0,,,1,
 5704,Downtown Campus Connector,1798689813,2026-12-30 22:03:33,drop,2,1,12642,132963,Gleacher Center,1798689813,874028,4315,6,4,0,,,1,
-6126,Apostolic/Drexel,1798696756,2026-12-30 23:59:16,drop,2,1,4314,8612,Goldblatt Pavilion,1798696756,676406,4317,3,3,0,,,,
+6126,Apostolic/Drexel,1798696756,2026-12-30 23:59:16,drop,2,1,4314,8612,Goldblatt Pavilion,1798696756,676406,4317,3,3,0,,,1,
+5702,Apostolic,1798715989,2026-12-31 05:19:49,add,1,2,4327,,,1798716300,675879,4318,3,3,1,,,,0
