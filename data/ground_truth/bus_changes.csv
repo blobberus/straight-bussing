@@ -4172,3 +4172,4 @@ route_id,route_name,epoch,local_time,kind,buses_before,buses_after,vehicle_id,la
 5704,Downtown Campus Connector,1798778230,2026-12-31 22:37:10,drop,2,1,4327,8654,59th & Ellis,1798778230,874028,12648,6,4,1,,,1,
 6126,Apostolic/Drexel,1798780082,2026-12-31 23:08:02,drop,2,1,12642,8613,Wyler Pavilion,1798780082,501490,4319,3,3,0,,19,0,
 6126,Apostolic/Drexel,1798781202,2026-12-31 23:26:42,add,1,2,12642,,,1798781502,501491,4319,3,3,0,,,,1
+6126,Apostolic/Drexel,1798783218,2027-01-01 00:00:18,drop,2,1,4319,8612,Goldblatt Pavilion,1798783218,501491,12642,3,0,0,,,,
